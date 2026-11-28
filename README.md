@@ -1,205 +1,118 @@
-# EvalGen Reimplementation with Modern LLMs
+# EvalLoop
 
-Install Python 3.14 and [uv](https://docs.astral.sh/uv/) **0.13.5 or newer**, then install the locked dependencies:
+EvalLoop extends [EvalGen](https://arxiv.org/abs/2404.12272) in one direction: the person never reads or confirms criteria.
+They only accept or reject drafts, round after round.
+The system proposes must and must-not criteria from those verdicts, keeps the ones that agree with them, drops the ones that stop agreeing, and drafts the next round under the survivors.
+The loop stops once every criterion agrees with the person above a threshold, and the surviving list is their preference, distilled.
+
+The `main` branch holds the original EvalGen reimplementation, and `experiment/` and `transcripts/` hold its study material.
+
+## Install and run
+
+Install Python 3.14 and [uv](https://docs.astral.sh/uv/) 0.13.5 or newer, then:
 
 ```sh
 uv sync --locked
-cp .env.example .env
-```
-
-The minimum uv version matches the project's `uv_build` backend requirement. Older
-uv releases can fail while extracting its source archives with a misleading checksum
-error. For a standalone uv installation, upgrade with `uv self update`; for other
-installations, use your package manager. See [uv's upgrade instructions](https://docs.astral.sh/uv/getting-started/installation/#upgrading-uv).
-
-Set `EVALGEN_API_KEY` in `.env` to your Vercel AI Gateway key. The file is ignored by Git.
-`config.toml` points to `https://ai-gateway.vercel.sh/v1` and defaults to
-`openai/gpt-oss-20b` for evaluation. “Model to query” offers four recent models from
-different families: GPT-6.1 Terra (default), Gemini 4 Argon, Mistral Large 4, and Mercury 3.
-The evaluator selector offers the gateway's full language-model catalog.
-See the [Vercel API documentation](https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions).
-
-To serve, run
-
-```sh
+cp .env.example .env    # set API_KEY for the server in config.toml
 uv run python scripts/serve.py
 ```
 
-Open <http://127.0.0.1:8269>. The app loads `.env` automatically.
+Open <http://127.0.0.1:8269>.
+`config.toml` points at an OpenAI-compatible server running `glm-5.3-flash` with thinking off.
+Any OpenAI-compatible server works, as long as it accepts `chat_template_kwargs` and `response_format` JSON schemas, and accepts images when SVG samples are shown to the LLM as images.
 
-## Output formats
+## Using it
 
-Choose an **Output format** in the Prompt Node before running your prompt:
+The top bar holds the prompt, then run, restart and stop, then the criteria table, settings and export.
 
-- **Text** keeps the existing text-response workflow.
-- **Logo / vector · SVG** generates a standalone SVG for logos and other vector designs.
-- **Website · HTML/CSS/JS** generates a self-contained website mockup with inline CSS and JavaScript.
+1. Write a prompt and press run, or Ctrl+Enter.
+2. Grade each draft with Accept and Reject, the arrow keys, Y and N, or a swipe.
+3. Press Update criteria, or Enter, once every draft has a verdict.
+4. The next round drafts under the updated criteria, until the loop converges or hits the round limit.
 
-SVG and HTML responses have **Preview** and **Source** views in the table and grading
-screen, plus a download button for the individual `.svg` or `.html` artifact. HTML
-previews support simple JavaScript interactions. Previews run in isolated frames
-with external resources blocked; use inline styles, scripts, SVG, or embedded
-assets instead of external libraries and fonts.
+Run also resumes a stopped or failed phase, and after convergence it runs one more round.
+Editing the prompt and pressing run starts a new run.
+Criteria are kept out of the grading view so the list cannot steer the verdicts; the table button shows them on demand.
+The run and settings are saved to `data/run.json` after every change, so a server restart resumes where it stopped.
 
-For SVG and HTML, **Grading input → Source + screenshot** sends the response source
-and an actual browser-rendered image to an image-capable LLM evaluator. The model
-selector automatically offers models that advertise image input in the gateway
-catalog. **Source only** keeps the original workflow. Code graders always receive
-the original source string.
+## The algorithm
 
-Screenshots are captured once per response from a fresh initial render at a
-960 × 640 CSS-pixel viewport, including page content up to 2000 pixels tall. Use
-**Capture screenshots** and the **Screenshot** tab to inspect the exact image sent
-to the evaluator. A screenshot does not include clicks or edits in the interactive
-preview, and cannot prove that an interaction works. Human grades and visual
-feedback still guide criteria suggestions. Capture or image-model failures remain
-explicit errors or unknown verdicts; visual grading never silently becomes
-source-only grading.
+Each round `t`:
 
-Local screenshot capture requires Node.js 22.17 or newer, npm, and Chrome or
-Chromium. Set `EVALGEN_CHROMIUM_EXECUTABLE` if the browser is not found automatically.
-The first capture installs the checked-in browser runtime lockfile into
-`~/.cache/evalgen-renderer/`. On Vercel, screenshots use an ephemeral Sandbox microVM
-with project OIDC authentication. Only npm is reachable during trusted setup;
-network access is denied before generated source is uploaded and rendered. No
-application environment or host files are exposed to the renderer.
+1. **Draft** `num_samples` outputs from the prompt plus the active criteria, as `Must: ...` and `Must not: ...` requirements.
+2. **Grade.** The person gives each draft a boolean verdict.
+3. **Propose** at most `num_new_criteria` new criteria from this round's drafts and verdicts.
+   The proposer sees every existing criterion, active or retired, and is told not to repeat any.
+4. **Judge** the table of samples x criteria with yes/no JSON-schema calls, thinking off.
+   Active criteria are judged on this round's samples, and new candidates on every sample still weighted at least 0.1.
+   The judge never sees a verdict.
+5. **Score** every criterion in (0, 1) and decide:
+   - a candidate scoring at least `add_threshold` is added, otherwise dropped;
+   - an active criterion scoring below `remove_threshold` is removed.
+6. **Stop** once `t >= min_rounds` and every active criterion scores above `stop_threshold`, or at `max_rounds`.
 
-The recorded output format stays with the sampled responses when you change the
-selector for a later run. Changing grading input invalidates earlier evaluator
-implementations so their results cannot be mixed across modes.
+The score of criterion `c` weighs each graded sample `s` by `decay^(t - round(s))`:
 
-Each newly generated response also requests a short **Model rationale**: a visible,
-model-authored explanation of the output's main choices. Expand it in Table View or
-the grading screen. It is produced in the same generation request and stored separately
-from the answer or artifact source; it is not a private chain-of-thought trace. If the
-model does not return the requested structured response, the original reply is kept
-and its rationale is marked unavailable. Older imported sessions can also lack rationales.
+```
+agree       = sum of w(s) where the verdict and "s follows c" agree
+violation   = sum of w(s) where s was accepted but breaks c
+follow      = sum of w(s) where s was rejected but follows c
 
-Each criterion can use an **LLM** grader or **Code**, a generated Python function with
-the signature `evaluate(response: str, prompt: str) -> bool`. To enable Code, keep Docker
-running and install its official Python runtime once:
-
-```sh
-docker pull python:3.14-alpine
+score(c) = (agree + prior) / (agree + w1 * violation + w2 * follow + 2 * prior)
 ```
 
-Locally, the app probes a real isolated container and pins the installed image ID.
-Code runs without host mounts, network, filesystem writes, inherited API keys, or child
-processes. Containers run as an unprivileged user with a read-only root, dropped
-capabilities, 128 MiB memory limit, CPU limits, and bounded output. The Code option is
-available only when the probe succeeds; execution never falls back to an ordinary
-Python subprocess. Wall-time and concurrency limits are set in `[Eval]`.
+`w1` is `accept_violation_weight` and `w2` is `reject_follow_weight`.
+An accepted sample breaking a criterion is the stronger evidence against it, so `w1 > w2` by default.
+Keeping both must and must-not lists makes the loop harder to satisfy with a minimal, trivially true list.
 
-On Vercel, Code uses a separate ephemeral Vercel Sandbox microVM with outbound networking
-denied. A dedicated unprivileged Python process receives only the candidate and its inputs,
-with a 256 MiB process memory limit and a bounded runtime/output. The microVM has its own
-writable filesystem; it has no host mounts or application secrets. Vercel project OIDC
-authenticates the control plane automatically. Sandbox usage is billed to the Vercel team.
+### Judge batching
 
-Evaluation results arrive incrementally while you grade. The next ungraded response
-alternates between high and low failure-confidence scores. Confidence sums the pass rates
-of assertions that explicitly fail that response; estimates use observed verdicts only.
-Before results arrive, ties use input order. This follows Appendix A's intended prose:
-the printed confidence equation has a conflicting pass/fail polarity.
+The default sends one call per sample, with every needed criterion as a boolean key of the reply schema, so a round costs as many judge calls as it has samples.
+The sample sits before the criteria in each request, so a server with prefix caching reuses the sample's tokens when later rounds judge it again.
+The `cell` setting sends one call per sample and criterion instead, which isolates criteria from each other at a cost of `samples x criteria` calls.
 
-Unreadable or failed evaluations remain **unknown**, are shown with their errors, and
-cannot qualify a candidate for selection. The report and table use the same selected
-candidate. Empty selections have unavailable metrics; incomplete selections are labeled
-and preserve unknown outcomes instead of displaying reassuring pass scores.
+## Settings
 
-This implements the workflow and mechanisms in
-[Who Validates the Validators?](https://people.eecs.berkeley.edu/~bjoern/papers/shankar-validators-uist2024.pdf).
-The generation prompts and model choices are modern adaptations. Candidate generation
-still completes as a batch before execution; evaluation results stream as they finish.
-The original ChainForge host, parameterized datasets, and numerical experiments are
-outside this standalone implementation.
+The settings popup lists every loop variable with its default, and an empty field means the default.
+Defaults live in `src/evalloop/config.py` and can be changed in the `[Loop]` block of `config.toml`.
 
-Run offline tests with `uv run pytest`. To test live criteria generation and grading
-through the configured gateway (uses API credits), run:
+| group | variables |
+| --- | --- |
+| Model | model, thinking, draft and judge temperature, draft max tokens, concurrency |
+| Loop | output format, samples per round, new criteria per round, min and max rounds |
+| Judge | batching, how SVG samples are shown: source, image or both |
+| Scoring | decay, the two error weights, prior, add, remove and stop thresholds |
 
-```sh
-uv run --env-file .env pytest -m slow
+Concurrency defaults to 1 because the configured server answers one request at a time.
+SVG samples are shown to the proposer and judge as PNG renders, which the browser makes when a draft arrives.
+
+## Export
+
+Export downloads one zip of the whole run.
+
+```
+run.json        prompt, samples, verdicts, criteria with score history, events
+settings.json   effective settings and the overrides
+table.csv       samples x criteria: 1 follows, 0 violates, blank unjudged
+criteria.csv    each criterion's status and latest tally
+calls.jsonl     every LLM request and reply, images replaced by <image>
+samples/        each draft as .svg or .txt
+renders/        the PNG each SVG draft was shown as
 ```
 
-Live visual tests also render red and blue SVG/HTML designs and verify different
-image-based verdicts. They use GPT-6.1 Terra by default; set `EVALGEN_VISION_MODEL`
-to another model that advertises image input if needed.
-
-Offline tests include actual sandbox execution and denial checks when the platform
-sandbox is available. No live LLM is used by the default suite.
-
-## Session exports
-
-After generating responses, use **Export JSON**, **Export report**, or **Export ZIP** in
-the Table View header or the report card. Export is available once generation and evaluation have
-finished; human grades and criteria can still be incomplete.
-
-JSON includes the prompt, recorded output format and generation model, response source and model rationale, human grades and
-feedback, enabled/excluded criteria, all candidate implementations and their verdicts
-and errors, the selected implementations, and freshly calculated alignment results.
-Unknown verdicts remain `null`.
-
-Screenshot sessions also retain the captured PNGs, viewport, source hashes, capture
-times, capture errors, and the grading input used by each candidate. The HTML report
-includes these images as embedded data, while generated source remains inert text.
-
-The HTML report is a standalone, readable document with response source and evaluator
-details. SVG and HTML source is escaped so report files remain script-free. Open the
-report in a browser to read or print it. All downloads capture the session
-when you click Export; they do not reset your session or save export files on the server.
-
-**Export ZIP** bundles `session.json`, `report.html`, a short README, and individual
-response artifacts. Captured screenshots are included when available. The ZIP can be
-opened with standard archive tools; extract `session.json` to restore the session.
-
-Use **Import JSON** to load a previously exported session JSON, a JSON array of
-response strings, or an object with an `outputs` array of strings. Review the summary
-before importing; importing replaces the current session after confirmation. Full
-sessions restore grades, feedback, criteria, candidate source, recorded verdicts,
-screenshots, model provenance, and rationales. Raw output imports start without grades
-or evaluators. Imports support up to ten responses, matching the current sampling limit.
-
-Import validates the file before changing the current session. It recalculates alignment
-and sampling from the imported grades and verdicts rather than trusting saved scores.
-Import does not execute candidate Python, call an LLM, or capture new screenshots.
-Artifact previews use the same isolated viewer as generated responses.
-
-Frontend artifact and export tests use Node's built-in test runner:
+## Development
 
 ```sh
-node --test tests/test_*.cjs
+uv run pytest            # offline, a scripted LLM stands in
+uv run pytest -m slow    # one live draft and judge call, needs API_KEY
+uv run lint-imports      # pipeline layer order
+ruff check . && pyright  # from flake.nix
 ```
 
-## Deployment
-
-Build the source distribution and wheel with:
-
-```sh
-uv build
 ```
-
-Both files are written to `dist/`. The default command builds the wheel from the
-source distribution, checking that the source archive can be extracted and rebuilt.
-
-The GitHub repository `ashesh808/CS269-Evalgen` is connected to the Vercel project
-`808-atoms/cs269-evalgen`. Every push to `main` creates a production deployment.
-The Vercel Git integration handles deployments directly; no deploy token is needed in
-GitHub Actions. Other branches can receive preview deployments.
-
-The root `app.py` exports the FastAPI application. `vercel.json` selects Python's
-native FastAPI framework, bundles configuration, prompts and web assets, and allows
-requests to run for up to 300 seconds. Python 3.14 and dependencies come from
-`.python-version`, `pyproject.toml`, and `uv.lock`.
-
-`EVALGEN_API_KEY` is configured as a sensitive Vercel environment variable for production
-and previews. Update it in the project's Vercel settings when rotating keys. `.env`,
-`.vercel/`, test files, and local PDFs are excluded from deployment uploads.
-
-To link another local checkout to this project:
-
-```sh
-vercel link --yes --project cs269-evalgen --scope 808-atoms
+config.toml   server, paths and loop defaults
+scripts/      serve.py, the web app entrypoint
+src/          the evalloop package
+tests/        unit tests per module, live tests under integration/
+data/         run state and call log, gitignored
 ```
-
-The Vercel project's deployment protection remains in place. Authorized team members can
-use `vercel curl /api/info` to verify a protected deployment.

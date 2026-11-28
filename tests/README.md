@@ -1,15 +1,13 @@
 # tests
 
-Unit tests use a fake LLM; `integration/` hits the live server and is marked `slow`.
-Sandbox tests run real isolated Python and test resource limits, host-file/network denial,
-and environment isolation; they skip when no supported sandbox is available.
+Unit tests mirror the `src` modules and use a scripted chat stand-in from `conftest.py`, so the default run needs no network.
+Live tests under `integration/` are marked `slow` and call the server in `config.toml` with `API_KEY`.
 
 ```
-uv run pytest                           # offline unit, API, sampler, sandbox tests
-uv run --env-file .env pytest -m slow     # live server from config.toml
-node --test tests/test_*.cjs              # artifact/screenshot viewers and session exports
+conftest.py          FakeChat and a toy model where drafts are red or blue squares
+test_scoring.py      score, error weights, decay, stop rule
+test_steps.py        reply extraction, judge parsing, proposer limits
+test_loop.py         full rounds, stop and resume, failures
+test_app.py          the JSON API and export zip
+integration/         uv run pytest -m slow
 ```
-
-Visual grading API and pipeline tests use scripted models and PNG fixtures. Renderer
-tests mock process and microVM boundaries; no live model or paid sandbox is used by
-the default suite.

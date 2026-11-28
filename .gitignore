@@ -8,3 +8,4 @@ __pycache__/
 .import_linter_cache/
 .direnv/
 .vercel/
+temp/

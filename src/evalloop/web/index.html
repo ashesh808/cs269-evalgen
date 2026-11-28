@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EvalLoop</title>
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="hero">
+    <h1>EvalLoop</h1>
+    <h2>Judge drafts until your criteria settle</h2>
+  </header>
+
+  <div class="bar" id="bar">
+    <textarea id="prompt" rows="1" spellcheck="true" placeholder="Describe what to draw, then press run"></textarea>
+    <div class="bar-actions">
+      <button class="icon-btn run" id="run" title="Run or resume (Ctrl+Enter)" aria-label="Run"></button>
+      <button class="icon-btn restart" id="restart" title="Restart" aria-label="Restart"></button>
+      <button class="icon-btn stop" id="stop" title="Stop" aria-label="Stop"></button>
+      <span class="sep"></span>
+      <button class="icon-btn" id="table" title="Criteria table" aria-label="Criteria table"></button>
+      <button class="icon-btn" id="settings" title="Settings" aria-label="Settings"></button>
+      <button class="icon-btn" id="export" title="Export run as zip" aria-label="Export"></button>
+    </div>
+  </div>
+
+  <div class="status" id="status"></div>
+  <main id="view" class="view"></main>
+
+  <dialog id="table-dialog" class="dialog wide">
+    <div class="dialog-head">
+      <span class="box-title" id="table-title">Criteria table</span>
+      <button class="icon-btn" data-close title="Close" aria-label="Close"></button>
+    </div>
+    <div class="dialog-body" id="table-body"></div>
+  </dialog>
+
+  <dialog id="settings-dialog" class="dialog">
+    <form method="dialog" id="settings-form">
+      <div class="dialog-head">
+        <span class="box-title">Settings</span>
+        <button class="icon-btn" data-close type="button" title="Close" aria-label="Close"></button>
+      </div>
+      <div class="dialog-body" id="settings-body"></div>
+      <div class="dialog-foot">
+        <button class="btn ghost" type="button" id="settings-reset">Reset all to default</button>
+        <span class="grow"></span>
+        <button class="btn ghost" type="button" data-close>Cancel</button>
+        <button class="btn primary" type="submit" id="settings-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status"></div>
+  <noscript><p class="note">EvalLoop needs JavaScript.</p></noscript>
+</body>
+</html>

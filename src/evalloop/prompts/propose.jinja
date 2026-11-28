@@ -1,0 +1,30 @@
+A person gave a model this prompt:
+
+<prompt>
+{{ prompt }}
+</prompt>
+
+They judged each output below as accepted or rejected, without saying why.
+Propose at most {{ limit }} new criteria that explain these judgments.
+- A "must" criterion is a property the accepted outputs have and the rejected ones lack.
+- A "must_not" criterion is a property of the rejected outputs that the accepted ones avoid.
+- Each criterion names one property that can be checked by looking at a single output on its own.
+- Write the property alone, such as "a circular outline" or "more than three colors", without a must or must not prefix.
+- Never compare outputs, never refer to an output by its number, and avoid vague words such as good, clean or appealing.
+{%- if current %}
+
+These criteria are already in use, so do not repeat or rephrase them:
+{% for criterion in current -%}
+- {{ criterion.label }}
+{% endfor -%}
+{% endif %}
+{%- if retired %}
+
+These were tried and dropped, so do not propose them again:
+{% for criterion in retired -%}
+- {{ criterion.label }}
+{% endfor -%}
+{% endif %}
+
+Propose fewer criteria, or none, rather than one the judgments do not support.
+The outputs follow.

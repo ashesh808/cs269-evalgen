@@ -1,0 +1,7 @@
+Decide for each criterion below whether this output follows it, judging each criterion on its own.
+A "Must" criterion is followed when the output has the property, and a "Must not" criterion is followed when the output lacks it.
+Answer true when the output follows the criterion and false when it does not.
+
+{% for criterion in criteria -%}
+{{ criterion.id }}: {{ criterion.label }}
+{% endfor %}

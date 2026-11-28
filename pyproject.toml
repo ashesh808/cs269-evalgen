@@ -1,7 +1,7 @@
 [project]
-name = "evalgen"
+name = "evalloop"
 version = "0.1.0"
-description = "EvalGen re-implementation: LLM-suggested criteria and assertions aligned to human grades"
+description = "Distills preferences into must and must-not criteria from boolean verdicts on drafts"
 readme = "README.md"
 authors = [
     { name = "kkuroma", email = "contact@kuroma.dev" }
@@ -13,7 +13,6 @@ dependencies = [
   "openai>=1.50",
   "python-dotenv>=1.0",
   "uvicorn>=0.32",
-  "vercel>=0.12.2",
 ]
 
 # ruff, black and pyright come from flake.nix
@@ -33,27 +32,25 @@ build-backend = "uv_build"
 required-version = ">=0.13.5"
 
 [tool.uv.build-backend]
-module-name = "evalgen"
+module-name = "evalloop"
 
 # Later pipeline stages may import earlier ones, never the reverse
 [tool.importlinter]
-root_package = "evalgen"
+root_package = "evalloop"
 
 [[tool.importlinter.contracts]]
 name = "Pipeline stages"
 type = "layers"
 layers = [
-  "evalgen.app",
-  "evalgen.rendering",
-  "evalgen.alignment",
-  "evalgen.sampling",
-  "evalgen.grading",
-  "evalgen.sandbox",
-  "evalgen.assertions",
-  "evalgen.criteria",
-  "evalgen.llm",
-  "evalgen.prompts",
-  "evalgen.config",
+  "evalloop.app",
+  "evalloop.export",
+  "evalloop.loop",
+  "evalloop.steps",
+  "evalloop.scoring",
+  "evalloop.state",
+  "evalloop.llm",
+  "evalloop.prompts",
+  "evalloop.config",
 ]
 
 [tool.ruff]
@@ -74,5 +71,5 @@ include = ["src", "scripts", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: needs the live LLM server from config.toml"]
+markers = ["slow: needs the live LLM server from config.toml and API_KEY"]
 addopts = "-m 'not slow'"
