@@ -9,8 +9,9 @@ import asyncio
 import json
 import os
 import time
-from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 from evalloop.config import LoopSettings, Value, coerce, resolve
 from evalloop.llm import CallLog, Chat, LLMError
@@ -46,6 +47,14 @@ class Controller:
         return resolve(self.base, self.overrides)
 
     @property
+    def run_settings(self) -> LoopSettings:
+        """The effective settings with the current run's output format preserved."""
+        settings = self.settings
+        if self.run is None:
+            return settings
+        return replace(settings, output_format=self.run.output_format)
+
+    @property
     def busy(self) -> bool:
         """Whether background work is in flight."""
         return self.task is not None and not self.task.done()
@@ -68,6 +77,8 @@ class Controller:
                 run.resume_phase = run.phase
                 run.phase = "stopped"
                 run.progress = {}
+            if run.resume_phase == "drafting":
+                self._discard_pending_drafts(run)
             self.run = run
 
     def save(self) -> None:
@@ -122,9 +133,9 @@ class Controller:
         if self.calls is not None:
             self.calls.clear()
         run = Run(prompt=prompt.strip(), output_format=self.settings.output_format)
-        run.log("start", prompt=run.prompt, settings=self._snapshot())
         self.run = run
-        self._spawn(self._draft)
+        run.log("start", prompt=run.prompt, settings=self._snapshot())
+        self._spawn("drafting")
 
     def resume(self) -> None:
         """
@@ -137,13 +148,13 @@ class Controller:
         if self.busy:
             raise LoopError("Already running")
         if run.phase in ("stopped", "error") and run.resume_phase == "updating":
-            self._spawn(self._update)
+            self._spawn("updating")
         elif run.phase in ("stopped", "error") and run.resume_phase == "drafting":
-            self._spawn(self._draft)
+            self._spawn("drafting")
         elif run.phase == "converged":
             run.round += 1
             run.log("round", settings=self._snapshot())
-            self._spawn(self._draft)
+            self._spawn("drafting")
         elif run.phase == "stopped":
             run.phase = run.resume_phase or "grading"
             run.resume_phase = None
@@ -153,13 +164,16 @@ class Controller:
 
     async def stop(self) -> None:
         """Cancel in-flight work and wait for it to wind down."""
-        if self.task is not None and not self.task.done():
-            self.task.cancel()
+        task = self.task
+        if task is not None and not task.done():
+            task.cancel()
             try:
-                await self.task
+                await task
             except asyncio.CancelledError:
-                pass
-        self.task = None
+                if self.task is task:
+                    self._stop_run(self._require())
+        if self.task is task:
+            self.task = None
 
     async def restart(self) -> None:
         """Stop any work and discard the run, keeping the settings."""
@@ -201,7 +215,7 @@ class Controller:
         if any(s.verdict is None for s in drafted):
             raise LoopError("Grade every sample first")
         run.log("graded", accepted=sum(1 for s in drafted if s.verdict), total=len(drafted))
-        self._spawn(self._update)
+        self._spawn("updating")
 
     def set_render(self, sample_id: str, data_url: str) -> None:
         """
@@ -225,21 +239,36 @@ class Controller:
 
     def _snapshot(self) -> dict[str, object]:
         """The effective settings, recorded with each round for reproducibility."""
-        return {k: getattr(self.settings, k) for k in self.settings.__dataclass_fields__}
+        settings = self.run_settings
+        return {k: getattr(settings, k) for k in settings.__dataclass_fields__}
 
-    def _spawn(self, phase: Callable[[], Awaitable[None]]) -> None:
+    @staticmethod
+    def _discard_pending_drafts(run: Run) -> None:
+        """Drop unfinished slots while keeping completed and failed drafts."""
+        run.samples = [
+            s for s in run.samples if s.round != run.round or s.text or s.error is not None
+        ]
+
+    def _stop_run(self, run: Run) -> None:
+        if run.phase not in BUSY:
+            return
+        if run.phase == "drafting":
+            self._discard_pending_drafts(run)
+        run.resume_phase = run.phase
+        run.phase = "stopped"
+        run.progress = {}
+        self.save()
+
+    def _spawn(self, phase: Literal["drafting", "updating"]) -> None:
         """Run one background phase, turning cancellation and failures into run state."""
         run = self._require()
+        work = self._draft if phase == "drafting" else self._update
 
         async def wrapper() -> None:
             try:
-                await phase()
+                await work()
             except asyncio.CancelledError:
-                if run.phase in BUSY:
-                    run.resume_phase = run.phase
-                    run.phase = "stopped"
-                run.progress = {}
-                self.save()
+                self._stop_run(run)
                 raise
             except (LLMError, DraftError, LoopError) as error:
                 run.resume_phase = run.phase if run.phase in BUSY else run.resume_phase
@@ -249,6 +278,8 @@ class Controller:
                 run.log("error", message=str(error))
                 self.save()
 
+        run.phase = phase
+        run.resume_phase = None
         run.error = None
         self.task = asyncio.create_task(wrapper())
 
@@ -261,10 +292,12 @@ class Controller:
     async def _draft(self) -> None:
         """Fill the current round with num_samples drafts, keeping any already drafted."""
         run = self._require()
-        settings = self.settings
+        settings = self.run_settings
         run.phase = "drafting"
         run.resume_phase = None
-        run.samples = [s for s in run.samples if not (s.round == run.round and s.error)]
+        run.samples = [
+            s for s in run.samples if s.round != run.round or (s.text and s.error is None)
+        ]
         missing = settings.num_samples - len(run.round_samples())
         criteria = run.active()
         done = 0
@@ -292,9 +325,7 @@ class Controller:
     async def _update(self) -> None:
         """Propose criteria, judge the table, then add, drop and remove by score."""
         run = self._require()
-        settings = self.settings
-        run.phase = "updating"
-        run.resume_phase = None
+        settings = self.run_settings
         graded = [s for s in run.round_samples() if s.usable]
 
         self._progress("Proposing criteria", 0, 1)

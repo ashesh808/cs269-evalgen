@@ -92,7 +92,11 @@ class LoopSettings:
         16,
     )
     output_format: str = knob(
-        "svg", "Loop", "Output format", "What the drafter produces.", options=("svg", "text")
+        "svg",
+        "Loop",
+        "Output format",
+        "What the drafter produces in new runs.",
+        options=("svg", "text"),
     )
     num_samples: int = knob(8, "Loop", "Samples per round", "Drafts graded each round.", 2, 16)
     num_new_criteria: int = knob(

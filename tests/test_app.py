@@ -3,6 +3,7 @@ Tests the JSON API and the export zip through the ASGI app
 """
 
 import io
+import json
 import time
 import zipfile
 from collections.abc import Callable
@@ -43,14 +44,18 @@ def test_full_round_and_export(make_controller: Callable[..., tuple[Controller, 
         state = wait(client, "grading")
         assert state["run"]["round"] == 2
 
+        assert client.put("/api/settings", json={"values": {"output_format": "text"}}).is_success
         response = client.get("/api/export")
         assert response.headers["content-type"] == "application/zip"
-        names = zipfile.ZipFile(io.BytesIO(response.content)).namelist()
-        assert {"run.json", "settings.json", "table.csv", "criteria.csv", "calls.jsonl"} <= set(
-            names
-        )
-        assert any(n.startswith("samples/") for n in names)
-        assert any(n.startswith("renders/") for n in names)
+        with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
+            names = archive.namelist()
+            assert {"run.json", "settings.json", "table.csv", "criteria.csv", "calls.jsonl"} <= set(
+                names
+            )
+            assert any(n.startswith("samples/") and n.endswith(".svg") for n in names)
+            assert any(n.startswith("renders/") for n in names)
+            settings = json.loads(archive.read("settings.json"))
+            assert settings["effective"]["output_format"] == "svg"
 
 
 def test_settings_round_trip(make_controller: Callable[..., tuple[Controller, FakeChat]]) -> None:
@@ -73,3 +78,27 @@ def test_restart_clears_the_run(
         wait(client, "grading")
         assert client.post("/api/restart").json()["run"] is None
         assert client.get("/api/export").status_code == 409
+
+
+def test_render_rejects_upload_for_an_old_run(
+    make_controller: Callable[..., tuple[Controller, FakeChat]],
+) -> None:
+    controller, _ = make_controller()
+    with TestClient(create_app(controller)) as client:
+        assert client.post("/api/run", json={"prompt": "draw"}).is_success
+        first = wait(client, "grading")["run"]
+        assert client.post("/api/run", json={"prompt": "draw something else"}).is_success
+        second = wait(client, "grading")["run"]
+        sample_id = first["samples"][0]["id"]
+        assert sample_id == second["samples"][0]["id"]
+
+        upload = {"sample_id": sample_id, "data": "data:image/png;base64,iVBORw0KGgo="}
+        stale = client.post("/api/render", json={**upload, "run_created_at": first["created_at"]})
+        assert stale.status_code == 409
+        assert not wait(client, "grading")["run"]["samples"][0]["has_render"]
+
+        current = client.post(
+            "/api/render", json={**upload, "run_created_at": second["created_at"]}
+        )
+        assert current.is_success
+        assert wait(client, "grading")["run"]["samples"][0]["has_render"]

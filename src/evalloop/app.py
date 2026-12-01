@@ -31,6 +31,7 @@ class GradeBody(BaseModel):
 class RenderBody(BaseModel):
     sample_id: str
     data: str
+    run_created_at: float | None = None
 
 
 class SettingsBody(BaseModel):
@@ -105,6 +106,11 @@ def create_app(controller: Controller, calls: CallLog | None = None) -> FastAPI:
 
     @app.post("/api/render")
     async def render(body: RenderBody) -> dict[str, bool]:
+        run = controller.run
+        if body.run_created_at is not None and (
+            run is None or body.run_created_at != run.created_at
+        ):
+            raise LoopError("The run changed while rendering this sample")
         controller.set_render(body.sample_id, body.data)
         return {"ok": True}
 
@@ -124,7 +130,7 @@ def create_app(controller: Controller, calls: CallLog | None = None) -> FastAPI:
         if run is None:
             raise HTTPException(409, "No run to export")
         data = build_zip(
-            run, controller.settings, dict(controller.overrides), calls.read() if calls else ""
+            run, controller.run_settings, dict(controller.overrides), calls.read() if calls else ""
         )
         name = f"evalloop-round{run.round:02d}.zip"
         headers = {"Content-Disposition": f'attachment; filename="{name}"'}

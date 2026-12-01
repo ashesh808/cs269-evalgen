@@ -5,7 +5,8 @@ They only accept or reject drafts, round after round.
 The system proposes must and must-not criteria from those verdicts, keeps the ones that agree with them, drops the ones that stop agreeing, and drafts the next round under the survivors.
 The loop stops once every criterion agrees with the person above a threshold, and the surviving list is their preference, distilled.
 
-The `main` branch holds the original EvalGen reimplementation, and `experiment/` and `transcripts/` hold its study material.
+The original EvalGen reimplementation is available at commit `5ef112c`.
+Its study material is in `experiment/` and `transcripts/`.
 
 ## Install and run
 
@@ -75,6 +76,7 @@ The `cell` setting sends one call per sample and criterion instead, which isolat
 
 The settings popup lists every loop variable with its default, and an empty field means the default.
 Defaults live in `src/evalloop/config.py` and can be changed in the `[Loop]` block of `config.toml`.
+Output format is set when a run starts. Changes to it apply to the next run.
 
 | group | variables |
 | --- | --- |

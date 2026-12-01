@@ -28,8 +28,9 @@ let S = { run: null, busy: false, settings: [] };
 let index = 0;
 let gradingRound = null;
 let leaving = false;
+let submitting = false;
 let pollTimer = null;
-const rendering = new Set();
+const rendering = new Map();
 
 // ---------- Server ----------
 
@@ -56,6 +57,7 @@ async function act(path, body, method) {
 }
 
 function apply(state) {
+  if (state.run?.created_at !== S.run?.created_at) gradingRound = null;
   S = state;
   render();
   rasterizeMissing();
@@ -116,15 +118,27 @@ async function rasterize(text, size = 384) {
 
 function rasterizeMissing() {
   const run = S.run;
-  if (!run || run.output_format !== 'svg') return;
-  run.samples.filter((s) => !s.error && s.text && !s.has_render && !rendering.has(s.id)).forEach(async (s) => {
-    rendering.add(s.id);
-    try {
-      await api('/api/render', { sample_id: s.id, data: await rasterize(s.text) });
-      s.has_render = true;
-    } catch (error) {
-      rendering.delete(s.id);
-    }
+  if (!run || run.output_format !== 'svg') return [];
+  return run.samples.filter((s) => !s.error && s.text && !s.has_render).map((s) => {
+    const key = `${run.created_at}:${s.id}`;
+    const pending = rendering.get(key);
+    if (pending) return pending;
+    const task = (async () => {
+      try {
+        const data = await rasterize(s.text);
+        if (S.run?.created_at !== run.created_at) return;
+        await api('/api/render', { run_created_at: run.created_at, sample_id: s.id, data });
+        if (S.run?.created_at !== run.created_at) return;
+        const sample = S.run.samples.find((current) => current.id === s.id);
+        if (sample) sample.has_render = true;
+      } catch {
+        // The proposer and judge can fall back to SVG source if a render fails.
+      } finally {
+        rendering.delete(key);
+      }
+    })();
+    rendering.set(key, task);
+    return task;
   });
 }
 
@@ -343,8 +357,18 @@ function jump(target) {
   leave('back', () => { index = target; render(); });
 }
 
-function submit() {
-  if (currentDrafted().every((s) => s.verdict !== null)) act('/api/submit', {});
+async function submit() {
+  const run = S.run;
+  if (submitting || run?.phase !== 'grading' || !currentDrafted().every((s) => s.verdict !== null)) return;
+  submitting = true;
+  try {
+    if (setting('sample_view') !== 'source') await Promise.all(rasterizeMissing());
+    if (S.run?.created_at === run.created_at && S.run.phase === 'grading' && S.run.round === run.round) {
+      await act('/api/submit', {});
+    }
+  } finally {
+    submitting = false;
+  }
 }
 
 function swipe(stage) {
