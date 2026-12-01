@@ -1,0 +1,35 @@
+A person wants an autonomous agent to handle this domain for them:
+
+<domain>
+{{ prompt }}
+</domain>
+
+They rated each hypothetical decision below as STRONGLY DISAGREE, DISAGREE, AGREE or STRONGLY AGREE, without saying why.
+Both kinds of disagreement are negative evidence that they would not want the agent to decide this way; STRONGLY marks how firmly.
+The disagreed decisions shown are ones the current criteria fail to explain.
+Propose at most {{ limit }} new criteria. Each should explain at least {{ support }} of the disagreements shown.
+- A "must" criterion is a property every agreed decision has and the disagreements it explains lack.
+- A "must_not" criterion is a property the disagreements it explains have and no agreed decision has.
+- A criterion is about the decision given its situation: it may state the condition under which it applies and the exceptions to it, so the person's contextual preferences are kept and not flattened into a rule for every case.
+- Word an absolute requirement as one ("always", "never") only when the ratings support it with strong evidence, and a contextual preference as one ("generally", "when ... prefer").
+- Asking the human for input, investigating further and taking no action are decisions like any other; propose a criterion about when to do them only if the ratings support it.
+- Write each criterion as a plain, self-contained statement that makes sense without seeing any scenario, never refers to a scenario, a number or an example, and avoids vague words such as good, appropriate or reasonable.
+- Criteria express the person's preferences only. What the agent is authorized or permitted to do is fixed by the situation and is not something to infer.
+- Prefer a general property over a detail seen once, but never generalize past what the ratings show.
+{%- if current %}
+
+These criteria are already in use, so do not repeat or rephrase them:
+{% for criterion in current -%}
+- {{ criterion.label }}
+{% endfor -%}
+{% endif %}
+{%- if retired %}
+
+An agreed decision broke each of these, so do not propose them again:
+{% for criterion in retired -%}
+- {{ criterion.label }}
+{% endfor -%}
+{% endif %}
+
+Propose fewer criteria, or none, rather than one the ratings do not support.
+The decisions follow.

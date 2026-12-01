@@ -99,6 +99,40 @@ def criteria_csv(run: Run, settings: LoopSettings) -> str:
     return out.getvalue()
 
 
+def decision_policy(run: Run) -> str | None:
+    """Return a self-contained policy from the completed decision run's active criteria."""
+    if run.mode != "decision" or run.phase not in ("ended", "converged"):
+        return None
+    if run.phase == "ended":
+        status = "Manually completed."
+    elif any(event["kind"] == "max_rounds" and event["round"] == run.round for event in run.events):
+        status = "Stopped at the maximum number of rounds."
+    else:
+        status = "Converged based on the submitted ratings."
+    criteria = run.active()
+    sections = [
+        "DECISION POLICY",
+        f"Domain:\n{run.prompt.strip()}",
+        "Objective:\nApply the user's inferred decision preferences in this domain.",
+        "DECISION CRITERIA",
+    ]
+    for kind, label in (("must", "Must"), ("must_not", "Must not")):
+        items = "\n".join(f"- {criterion.text}" for criterion in criteria if criterion.kind == kind)
+        if items:
+            sections.append(f"{label}:\n{items}")
+    if not criteria:
+        sections.append("The submitted ratings yielded no active criteria.")
+    sections.extend(
+        [
+            f"Session status:\n{status}",
+            "Scope:\nThese criteria express preferences in the explored decision domain. "
+            "External actions require separate authorization and must follow "
+            "applicable safety limits.",
+        ]
+    )
+    return "\n\n".join(sections) + "\n"
+
+
 def build_zip(
     run: Run,
     settings: LoopSettings,
@@ -122,7 +156,12 @@ def build_zip(
     buffer = io.BytesIO()
     effective = {k: getattr(settings, k) for k in settings.__dataclass_fields__}
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("README.txt", README)
+        policy = decision_policy(run)
+        description = README
+        if policy is not None:
+            description += "decision-policy.txt  active learned preferences and completion status\n"
+            archive.writestr("decision-policy.txt", policy)
+        archive.writestr("README.txt", description)
         archive.writestr("run.json", json.dumps(run.to_dict(renders=False), indent=2))
         archive.writestr(
             "settings.json",

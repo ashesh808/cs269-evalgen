@@ -1,0 +1,4 @@
+Properties:
+{% for criterion in criteria -%}
+{{ criterion.id }} {{ "[requirement]" if criterion.kind == "must" else "[prohibited]" }}: {{ criterion.text }}
+{% endfor %}

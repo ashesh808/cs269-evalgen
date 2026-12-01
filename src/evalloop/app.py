@@ -8,20 +8,25 @@ from pathlib import Path
 from typing import Annotated, NamedTuple
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from evalloop.config import describe
-from evalloop.export import build_zip
+from evalloop.export import build_zip, decision_policy
 from evalloop.llm import CallHistory, LLMClient, LLMError
 from evalloop.loop import Controller, LoopError
+from evalloop.state import Mode
 
 WEB = Path(__file__).parent / "web"
 
 
 class RunBody(BaseModel):
     prompt: str
+
+
+class ModeBody(BaseModel):
+    mode: Mode
 
 
 class GradeBody(BaseModel):
@@ -55,10 +60,22 @@ class AppSession(NamedTuple):
     calls: CallHistory | None
 
 
-def get_session(request: Request) -> AppSession:
-    if hasattr(request.state, "evalloop_session"):
-        return request.state.evalloop_session
-    return request.app.state.evalloop_session
+class ActiveModeChanged(LoopError):
+    """A browser tab tried to edit a mode that is no longer selected."""
+
+
+async def get_session(request: Request) -> AppSession:
+    session: AppSession = getattr(request.state, "evalloop_session", None) or (
+        request.app.state.evalloop_session
+    )
+    mode = request.headers.get("x-evalloop-mode")
+    if (
+        request.method not in {"GET", "HEAD", "OPTIONS"}
+        and mode
+        and mode != session.controller.mode
+    ):
+        raise ActiveModeChanged("The active loop changed. Refresh the page before editing.")
+    return session
 
 
 Session = Annotated[AppSession, Depends(get_session)]
@@ -88,6 +105,10 @@ def create_app(
     async def loop_error(_: Request, error: LoopError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=409)
 
+    @app.exception_handler(ActiveModeChanged)
+    async def mode_changed(_: Request, error: ActiveModeChanged) -> JSONResponse:
+        return JSONResponse({"detail": str(error), "mode_changed": True}, status_code=409)
+
     @app.exception_handler(KeyError)
     async def missing(_: Request, error: KeyError) -> JSONResponse:
         return JSONResponse({"detail": f"Unknown id {error}"}, status_code=404)
@@ -103,6 +124,7 @@ def create_app(
     def state(controller: Controller) -> dict[str, object]:
         run = controller.run
         return {
+            "mode": controller.mode,
             "run": run.to_dict(renders=False) if run else None,
             "busy": controller.busy,
             "settings": describe(controller.base, controller.overrides),
@@ -114,6 +136,11 @@ def create_app(
 
     @app.get("/api/state")
     async def get_state(session: Session) -> dict[str, object]:
+        return state(session.controller)
+
+    @app.post("/api/mode")
+    async def select_mode(body: ModeBody, session: Session) -> dict[str, object]:
+        session.controller.switch_mode(body.mode)
         return state(session.controller)
 
     @app.post("/api/run")
@@ -174,16 +201,25 @@ def create_app(
         return await catalog.models() if catalog else []
 
     @app.put("/api/settings")
-    async def put_settings(body: SettingsBody, session: Session) -> dict[str, object]:
-        model = body.values.get("model")
-        if catalog and model:
+    async def put_settings(
+        body: SettingsBody, request: Request, session: Session
+    ) -> dict[str, object]:
+        model_fields = ("model", "scenario_model", "inference_model", "evaluation_model")
+        models = {
+            field: str(body.values[field]).strip()
+            for field in model_fields
+            if body.values.get(field)
+        }
+        if catalog and models:
             listed = {str(row["id"]): row for row in await catalog.models() if not row.get("error")}
-            model_id = str(model).strip()
-            if listed and model_id not in listed:
-                raise ValueError(f"the provider does not serve {model}")
+            session = await get_session(request)
+            for model_id in models.values():
+                if model_id and listed and model_id not in listed:
+                    raise ValueError(f"the provider does not serve {model_id}")
             if (
-                catalog.provider.style == "gateway"
-                and listed.get(model_id, {}).get("image") is False
+                session.controller.mode == "design"
+                and catalog.provider.style == "gateway"
+                and listed.get(models.get("model", ""), {}).get("image") is False
             ):
                 body.values["sample_view"] = "source"
         session.controller.set_settings(body.values)
@@ -193,6 +229,19 @@ def create_app(
     async def reset_settings(session: Session) -> dict[str, object]:
         session.controller.reset_settings()
         return state(session.controller)
+
+    @app.get("/api/decision-policy")
+    async def export_decision_policy(session: Session, download: bool = False) -> PlainTextResponse:
+        run = session.controller.run
+        policy = decision_policy(run) if run else None
+        if policy is None:
+            raise HTTPException(409, "Complete a Decision Loop run to export its policy")
+        headers = (
+            {"Content-Disposition": 'attachment; filename="decision-policy.txt"'}
+            if download
+            else None
+        )
+        return PlainTextResponse(policy, headers=headers)
 
     @app.get("/api/export")
     async def export(session: Session) -> StreamingResponse:

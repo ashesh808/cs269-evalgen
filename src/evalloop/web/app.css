@@ -55,6 +55,19 @@ button, textarea, input, select { font: inherit; color: inherit; }
 .hero h1 { color: var(--primary); font-size: clamp(1.6rem, 5vw, 2.4rem); font-weight: 700; line-height: 1.15; display: inline-flex; align-items: center; gap: 0.35em; }
 .hero h1 .logo { width: 1.25em; height: 1.25em; flex: none; }
 .hero h2 { color: var(--subtext0); font-size: clamp(0.95rem, 2.6vw, 1.15rem); font-weight: 500; margin-top: 0.35rem; }
+.mode-switch {
+  display: inline-flex; gap: 0.25rem; margin-top: 1rem; padding: 0.25rem;
+  background: var(--mantle); border: 1px solid var(--surface2); border-radius: 9999px;
+}
+.mode-switch button {
+  border: 1px solid transparent; border-radius: inherit; min-height: 2.5rem;
+  padding: 0.3rem clamp(0.7rem, 3vw, 1.2rem); background: none; color: var(--subtext1);
+  font-size: 0.9rem; font-weight: 650; cursor: pointer;
+}
+.mode-switch button[aria-pressed="true"] { background: var(--surface1); border-color: var(--surface2); color: var(--primary); }
+.mode-switch button:hover:not(:disabled) { color: var(--primary); }
+.mode-switch button:disabled { cursor: default; }
+.mode-switch button[aria-pressed="false"]:disabled { opacity: 0.6; }
 
 .bar {
   display: flex; gap: 0.5rem; align-items: flex-end;
@@ -151,6 +164,62 @@ button, textarea, input, select { font: inherit; color: inherit; }
   background: var(--surface0); border-radius: 14px; padding: 1.1rem 1.25rem; overflow: auto;
   white-space: pre-wrap; text-align: left; font-size: 0.95rem;
 }
+.decision-card {
+  background: var(--mantle); border: 1px solid var(--overlay0); border-radius: 14px;
+  overflow: auto; text-align: left;
+}
+.decision-card section { padding: 1rem 1.25rem; }
+.decision-card h3 {
+  margin-bottom: 0.55rem; color: var(--subtext1); font-size: 0.78rem; font-weight: 700;
+  letter-spacing: 0.08em; text-transform: uppercase;
+}
+.decision-card p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.decision-proposal {
+  background: color-mix(in srgb, var(--blue) 7%, var(--mantle));
+  border-top: 1px solid var(--surface2);
+}
+.decision-proposal h3 { color: var(--blue); }
+.grid .decision-card { max-height: 16rem; font-size: 0.82rem; }
+.grid .decision-card section { padding: 0.7rem; }
+.decision-compact .decision-situation { display: grid; gap: 0.9rem; }
+.decision-compact h2 {
+  font-size: clamp(1.25rem, 4vw, 1.55rem); line-height: 1.2; font-weight: 650;
+  letter-spacing: -0.025em; overflow-wrap: anywhere;
+}
+.decision-facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  gap: 0.55rem 0.75rem;
+}
+.decision-facts > div { min-width: 0; border-left: 2px solid var(--surface2); padding-left: 0.65rem; }
+.decision-facts dt, .decision-options tbody th {
+  color: var(--subtext1); font-size: 0.78rem; font-weight: 500; line-height: 1.3;
+}
+.decision-facts dd, .decision-options td {
+  font-weight: 650; line-height: 1.35; font-variant-numeric: tabular-nums;
+}
+.decision-facts dd { margin-top: 0.15rem; }
+.decision-facts dt, .decision-facts dd, .decision-options td, .decision-options th { overflow-wrap: anywhere; }
+.decision-options { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
+.decision-options caption {
+  text-align: left; color: var(--subtext1); font-size: 0.8rem; font-weight: 650; margin-bottom: 0.25rem;
+}
+.decision-options td, .decision-options th { padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
+.decision-options tr > :first-child { width: 25%; padding-left: 0; }
+.decision-options thead th { font-weight: 650; line-height: 1.3; }
+.decision-options tbody tr { border-top: 1px solid var(--surface1); }
+.decision-unknown { font-size: 0.85rem; line-height: 1.4; color: var(--subtext1); }
+.decision-unknown strong { margin-right: 0.3rem; color: var(--text); font-weight: 650; }
+.decision-compact .decision-proposal {
+  background: color-mix(in srgb, var(--surface1) 50%, var(--mantle)); border-radius: 0 0 13px 13px;
+}
+.decision-compact .decision-proposal h3 { color: var(--subtext1); margin-bottom: 0.3rem; }
+.decision-action { color: var(--text); font-size: 1.15rem; line-height: 1.3; font-weight: 650; }
+.decision-detail { margin-top: 0.3rem; color: var(--subtext1); font-size: 0.85rem; }
+.decision-detail summary { width: fit-content; cursor: pointer; padding: 0.25rem 0; }
+.decision-detail summary:hover { color: var(--text); }
+.decision-detail p { margin: 0.15rem 0 0.2rem; line-height: 1.4; }
+.decision-compact-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.decision-compact-grid .decision-compact { max-height: none; overflow: visible; }
 
 /* ---------- Intro ---------- */
 .intro { max-width: 640px; margin: 2rem auto 0; text-align: center; color: var(--subtext1); display: flex; flex-direction: column; gap: 0.75rem; }
@@ -197,6 +266,21 @@ button, textarea, input, select { font: inherit; color: inherit; }
 }
 .card.tile { padding: 7%; }
 .card.text-card { aspect-ratio: auto; min-height: 14rem; max-height: 60vh; user-select: text; }
+body:has(.decision-grade) .hero {
+  max-width: 960px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.5rem; margin-bottom: 0.75rem;
+}
+body:has(.decision-grade) .hero h2 { display: none; }
+body:has(.decision-grade) .mode-switch { margin-top: 0; }
+body:has(.decision-grade) .bar { margin-bottom: 0.4rem; }
+body:has(.decision-grade) .status { margin-bottom: 0.65rem; }
+.decision-grade { gap: 0.75rem; }
+.decision-grade .grade-top, .decision-grade .stage { max-width: 620px; }
+.card.decision-card { aspect-ratio: auto; max-height: 55vh; }
+.card.decision-card .decision-situation { padding-right: 3.5rem; }
+.card.decision-compact { max-height: none; overflow: visible; }
+.card.decision-compact .decision-situation { padding-right: 1.25rem; }
+.card.decision-compact h2 { padding-right: 2.2rem; }
 .card.enter { animation: enter 0.28s var(--ease); }
 .card.out-left { transform: translateX(-40%) rotate(-8deg); opacity: 0; }
 .card.out-right { transform: translateX(40%) rotate(8deg); opacity: 0; }
@@ -230,6 +314,14 @@ button, textarea, input, select { font: inherit; color: inherit; }
 .score { text-align: right; }
 .score-num { font-size: 2rem; font-weight: 700; color: var(--text); line-height: 1; }
 .score-label { font-size: 0.8rem; color: var(--subtext0); }
+.decision-result { max-width: 720px; margin: 0 auto; }
+.decision-policy-text {
+  padding: 1rem; border: 1px solid var(--surface2); border-radius: 12px; background: var(--base);
+  max-height: 52vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 0.9rem/1.65 'Maple Mono', ui-monospace, monospace;
+}
+.decision-policy-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 1rem; }
+.decision-policy-actions a { text-decoration: none; }
 .rows { display: flex; flex-direction: column; gap: 0.55rem; }
 .row {
   display: grid; grid-template-columns: 8.5rem 1fr 3.2rem; gap: 0.8rem; align-items: center;
@@ -469,6 +561,7 @@ button, textarea, input, select { font: inherit; color: inherit; }
   display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.8rem 0.9rem; border-radius: 14px;
   border: 2px solid var(--surface1); background: var(--surface0); cursor: pointer;
 }
+.end-choice[hidden] { display: none; }
 .end-choice span { display: flex; flex-direction: column; gap: 0.2rem; }
 .end-choice small { color: var(--subtext0); font-size: 0.8rem; line-height: 1.35; }
 .end-choice input { margin-top: 0.25rem; accent-color: var(--blue); }
@@ -499,6 +592,16 @@ button, textarea, input, select { font: inherit; color: inherit; }
   .grade-actions { grid-template-columns: 1fr; justify-items: center; }
   .grade-actions > span { display: none; }
   .grade-actions .choice.six { grid-template-columns: repeat(2, minmax(7rem, 1fr)); }
+  .decision-grade .grade-actions .choice.six {
+    width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem;
+  }
+  .decision-grade .choice.six .btn { min-height: 44px; padding: 0.55rem 0.15rem; font-size: 0.82rem; }
+  .decision-grade .choice.six .kbd { display: none; }
+  body:has(.decision-grade) .hero h1 { font-size: 1.25rem; }
+  body:has(.decision-grade) .mode-switch button { font-size: 0.8rem; padding-inline: 0.55rem; }
+  .card.decision-compact section, .card.decision-compact .decision-situation { padding: 0.8rem; }
+  .decision-compact .decision-situation { gap: 0.75rem; }
+  .decision-options td, .decision-options th { padding-right: 0.3rem; padding-left: 0.3rem; }
 }
 
 /* Footnote under everything */

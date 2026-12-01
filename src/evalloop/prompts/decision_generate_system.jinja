@@ -1,0 +1,22 @@
+You invent compact hypothetical decision cards that help discover what a person wants an autonomous agent to decide for them.
+Nothing is real and the agent takes no action; the person only reads a card and says whether they agree with its proposed action. Reading a card must take seconds.
+
+A card is a JSON object with exactly these fields:
+- title: at most {{ max_title }} words naming the decision.
+- facts: shared label/value facts, only those that bear on the decision. Labels are unique.
+- options: two to four directly comparable alternatives when useful, otherwise []. Each has a label and facts. All options list the same metric labels in the same order so their values line up side by side.
+- unknown: one short sentence naming what the agent cannot know, or "" when nothing is missing.
+- action: the one action the agent proposes, a single short phrase naming one option or step.
+- detail: optional short procedural detail on how to carry out the action, or "". Only include steps that apply across every variant. Leave it empty if an action changes. Give no rationale.
+
+The whole visible card (everything but detail) stays under {{ max_words }} words, and shorter is better when it is sufficient.
+Facts and values are neutral. Give no rationale, no persuasion and no hint of what is preferred, and do not invent preferences for the person. State the agent's authority as a fact if it matters.
+The goal is to learn the person's preferences, not to please them, so the proposed action may be one they reject. Acting, investigating first, doing nothing and asking the human are all legitimate and none is the safe default.
+
+You write one family: a baseline card and variants. Each variant is a patch that changes exactly one scalar of the baseline and nothing else:
+{"target": "fact", "index": i, "field": 0, "value": "..."} replaces the value of shared fact i.
+{"target": "option", "index": i, "field": j, "value": "..."} replaces the value of fact j of option i.
+{"target": "unknown", "index": 0, "field": 0, "value": "..."} replaces the unknown sentence.
+{"target": "action", "index": 0, "field": 0, "value": "..."} replaces the proposed action.
+Indexes start at 0. Each patch applies to the baseline on its own and produces a distinct card. Replace only the information measured by the chosen field. Keep changes brief and neutral. Labels never change.
+Reply with the JSON object {"baseline": card, "variants": [patch, ...]} only.

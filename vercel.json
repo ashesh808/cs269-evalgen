@@ -6,7 +6,8 @@
   "regions": ["sfo1"],
   "git": {
     "deploymentEnabled": {
-      "main": false
+      "main": false,
+      "decision-loop": false
     }
   },
   "functions": {

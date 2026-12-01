@@ -25,14 +25,41 @@ from evalloop.logic import (
     violations,
 )
 from evalloop.render import render_png
-from evalloop.state import BUSY, Criterion, Level, Run, Sample, from_dict
-from evalloop.steps import DraftError, draft, judge, note_criteria, propose
+from evalloop.scenario import GROUP_SIZE, situation_text
+from evalloop.state import (
+    BUSY,
+    MODES,
+    Criterion,
+    Level,
+    Mode,
+    Run,
+    Sample,
+    decision_text,
+    from_dict,
+)
+from evalloop.steps import (
+    DraftError,
+    draft,
+    generate_scenarios,
+    judge,
+    note_criteria,
+    propose,
+)
 
 # The proposer sees every accepted sample in the window, as one it misses invites a broken proposal
 PROPOSE_POSITIVES = 16
 PROPOSE_REJECTED = 8
 
 LEVELS: tuple[Level, ...] = ("coarse", "fine")
+
+# A Decision Loop has no fine level, its criteria are all kept at the coarse one
+DECISION_LEVELS: tuple[Level, ...] = ("coarse",)
+
+# Prior agreed and disagreed decisions shown to the scenario generator, each side
+DECISION_SHOWN = 6
+
+# Rounds of generating the missing scenarios before a round is shown short
+DECISION_TRIES = 3
 
 # Batches drafted to fill a round before the drafts breaking the fewest criteria are shown anyway
 FILTER_TRIES = 3
@@ -64,6 +91,9 @@ class Controller:
         self.base = base
         self.run_file = run_file
         self.renderer = renderer
+        self.mode: Mode = "design"
+        # The other mode's saved session: its run, overrides, past runs and call log
+        self.inactive_modes: dict[str, dict[str, object]] = {}
         self.overrides: dict[str, Value] = {}
         self.run: Run | None = None
         self.past: list[dict[str, object]] = []
@@ -95,14 +125,27 @@ class Controller:
         if self.run_file is None or not self.run_file.exists():
             return
         saved = json.loads(self.run_file.read_text())
-        for name, value in saved.get("settings", {}).items():
+        if saved.get("mode") in MODES:
+            self.mode = saved["mode"]
+        self.inactive_modes = {
+            name: dict(snapshot)
+            for name, snapshot in saved.get("inactive_modes", {}).items()
+            if name in MODES and name != self.mode
+        }
+        self._restore(saved)
+
+    def _restore(self, saved: dict[str, object]) -> None:
+        """Take the settings, past runs and run from a saved session, discarding stale work."""
+        self.overrides = {}
+        for name, value in saved.get("settings", {}).items():  # type: ignore[union-attr]
             try:
                 self.overrides[name] = coerce(name, value)
             except KeyError, ValueError:
                 continue
-        self.past = list(saved.get("past", []))
+        self.past = list(saved.get("past", []))  # type: ignore[call-overload]
+        self.run = None
         if saved.get("run"):
-            run = from_dict(saved["run"])
+            run = from_dict(saved["run"])  # type: ignore[arg-type]
             if run.phase in BUSY:
                 run.resume_phase = run.phase
                 run.phase = "stopped"
@@ -115,6 +158,8 @@ class Controller:
             return
         self.run_file.parent.mkdir(parents=True, exist_ok=True)
         payload = {
+            "mode": self.mode,
+            "inactive_modes": self.inactive_modes,
             "settings": self.overrides,
             "run": self.run.to_dict() if self.run else None,
             "past": self.past,
@@ -155,6 +200,39 @@ class Controller:
         self.overrides = {}
         self.save()
 
+    def switch_mode(self, mode: str) -> None:
+        """
+        Makes another mode active, setting this one aside untouched
+
+        The active mode's run, overrides, past runs and call log are saved as its snapshot, and
+        the target's are restored, empty when it has none, so a mode is never overwritten
+
+        Args:
+            mode: design or decision.
+
+        Raises:
+            ValueError: The mode is neither.
+            LoopError: Work is in flight.
+        """
+        if mode not in MODES:
+            raise ValueError("mode must be design or decision")
+        if mode == self.mode:
+            return
+        if self.busy or (self.run is not None and self.run.phase in BUSY):
+            raise LoopError("Stop the current work first")
+        self.inactive_modes[self.mode] = {
+            "settings": dict(self.overrides),
+            "run": self.run.to_dict() if self.run else None,
+            "past": list(self.past),
+            "calls": self.calls.read() if self.calls is not None else "",
+        }
+        saved = self.inactive_modes.pop(mode, {})
+        self.mode = mode  # type: ignore[assignment]
+        self._restore(saved)
+        if self.calls is not None:
+            self.calls.replace(str(saved.get("calls", "")))
+        self.save()
+
     # ---------- Actions ----------
 
     def start(self, prompt: str) -> None:
@@ -171,7 +249,9 @@ class Controller:
         if self.calls is not None:
             self.calls.clear()
         self.past = []
-        run = Run(prompt=prompt.strip(), output_format=self.settings.output_format)
+        # Decisions are text; the run's format is fixed so a later setting cannot change its samples
+        output_format = "text" if self.mode == "decision" else self.settings.output_format
+        run = Run(prompt=prompt.strip(), output_format=output_format, mode=self.mode)
         self.run = run
         run.log("start", prompt=run.prompt, settings=self._snapshot())
         self._spawn("drafting")
@@ -346,6 +426,19 @@ class Controller:
         if run.phase == "ended":
             raise LoopError("This run has already ended")
         note = note.strip()
+        if run.mode == "decision":
+            # Completing by hand keeps the criteria as they are: the note is metadata only, as a
+            # request to turn it into preferences would invent ones no rating supports
+            if outcome != "converged":
+                raise ValueError("a Decision Loop can only be completed, not restarted")
+            await self.stop()
+            run.phase = "ended"
+            run.resume_phase = None
+            run.progress = {}
+            run.ending = {"outcome": outcome, "note": note, "round": run.round, "time": time.time()}
+            run.log("ended", outcome=outcome, note=note, criteria=[])
+            self.save()
+            return
         proposals = []
         if note:
             proposals = await note_criteria(
@@ -471,6 +564,9 @@ class Controller:
         draft breaking a criterion is dropped unseen; must_not criteria never reach the drafter
         """
         run = self._require()
+        if run.mode == "decision":
+            await self._draft_decision()
+            return
         settings = self.run_settings
         run.phase = "drafting"
         run.resume_phase = None
@@ -554,6 +650,93 @@ class Controller:
         run.progress = {}
         await self._checkpoint()
 
+    async def _draft_decision(self) -> None:
+        """
+        Fill the current round with compact hypothetical decisions, one scenario request per family
+        of up to GROUP_SIZE nearby cards
+
+        Nothing is filtered: a decision that breaks a criterion is the evidence on whether the
+        criterion is right. A family is shown, and saved, all at once when its reply validates, so
+        an interrupted round resumes with whole families and never half of one. A family that fails
+        validation is discarded whole as one error record, never shown, graded or exported, and its
+        cards are asked for again within the retry budget
+        """
+        run = self._require()
+        settings = self.run_settings.for_decision_role("scenario")
+        run.phase = "drafting"
+        run.resume_phase = None
+        # What was shown stays; a failed or interrupted request is asked for again
+        run.samples = [s for s in run.samples if not (s.round == run.round and not s.ready)]
+        shown = [s for s in run.round_samples() if s.ready]
+        self._progress("Generating decisions", len(shown), settings.num_samples)
+        await self._checkpoint()
+
+        positives, negatives = run.evidence(
+            "coarse", settings.coarse_window, settings.fine_window, settings.yes_window
+        )
+        # Prioritize pinned and strong verdicts within the prompt budget
+        agreed = sorted(positives, key=lambda s: not (s.pinned or s.strong))[:DECISION_SHOWN]
+        disagreed = sorted(negatives, key=lambda s: not (s.pinned or s.hard))[:DECISION_SHOWN]
+        criteria = run.active()
+        total = settings.num_samples
+        done = 0
+
+        async def one(group: list[Sample], spot: int) -> None:
+            nonlocal done
+            try:
+                cards = await generate_scenarios(
+                    self.chat,
+                    run.prompt,
+                    criteria,
+                    agreed,
+                    disagreed,
+                    settings,
+                    len(group),
+                    spot,
+                    run.round,
+                )
+            except (LLMError, DraftError) as error:
+                # The family is discarded whole; one error record stays, the rest are unreserved
+                group[0].error = str(error)
+                run.samples = [s for s in run.samples if s not in group[1:]]
+            else:
+                # No await until every card is ready, so a family is never shown in part
+                for sample, card in zip(group, cards, strict=True):
+                    sample.scenario = card
+                    sample.situation = situation_text(card)
+                    sample.decision = card["action"]
+                    sample.text = decision_text(sample.situation, sample.decision)
+                    sample.ready = True
+                done += len(group)
+            self._progress("Generating decisions", len(shown) + done, total)
+            await self._checkpoint()
+
+        for attempt in range(DECISION_TRIES):
+            need = total - len(shown)
+            if need <= 0:
+                break
+            # Samples are reserved in deterministic order, GROUP_SIZE cards to a family
+            groups = [
+                [run.new_sample() for _ in range(min(GROUP_SIZE, need - start))]
+                for start in range(0, need, GROUP_SIZE)
+            ]
+            done = 0
+            await self._checkpoint()
+            await asyncio.gather(
+                *(
+                    one(group, (len(shown) + i * GROUP_SIZE) // GROUP_SIZE + run.round + attempt)
+                    for i, group in enumerate(groups)
+                )
+            )
+            shown.extend(s for group in groups for s in group if s.ready)
+
+        if not shown:
+            raise LoopError("Every decision failed; check the model settings and press run")
+        run.log("drafted", shown=len(shown), dropped=0)
+        run.phase = "grading"
+        run.progress = {}
+        await self._checkpoint()
+
     async def _renders(self, samples: list[Sample]) -> None:
         """Render any SVG sample still missing a PNG; one that fails is shown as source."""
         run = self._require()
@@ -575,6 +758,8 @@ class Controller:
         """
         run = self._require()
         settings = self.settings
+        if run.mode == "decision":
+            settings = settings.for_decision_role("evaluation")
 
         def missing(sample: Sample) -> list[Criterion]:
             return [c for c in criteria if run.cells.get(c.id, {}).get(sample.id) is None]
@@ -593,7 +778,9 @@ class Controller:
         async def one(chunk: list[Sample]) -> None:
             nonlocal done
             needed = [c for c in criteria if any(c in missing(s) for s in chunk)]
-            cells = await judge(self.chat, run.prompt, chunk, needed, settings, run.output_format)
+            cells = await judge(
+                self.chat, run.prompt, chunk, needed, settings, run.output_format, run.mode
+            )
             for criterion_id, column in cells.items():
                 run.cells.setdefault(criterion_id, {}).update(column)
             done += 1
@@ -615,18 +802,20 @@ class Controller:
         settings = self.run_settings
         run.phase = "updating"
         run.resume_phase = None
+        decision = run.mode == "decision"
+        levels = DECISION_LEVELS if decision else LEVELS
         evidence = {
             level: run.evidence(
                 level, settings.coarse_window, settings.fine_window, settings.yes_window
             )
-            for level in LEVELS
+            for level in levels
         }
         seen = {s.id: s for pos, neg in evidence.values() for s in pos + neg}
         await self._fill(list(seen.values()), run.active(), "Judging the window")
 
         changed: dict[Level, bool] = {}
         targets: dict[Level, list[Sample]] = {}
-        for level in LEVELS:
+        for level in levels:
             positives, negatives = evidence[level]
             self._remove(run, level, positives)
             # A hard no is the coarse level's to explain, so fine criteria never count for it
@@ -641,8 +830,7 @@ class Controller:
                 and run.round in (criterion.added_round, criterion.removed_round)
                 for criterion in run.criteria
             )
-
-        for level in LEVELS:
+        for level in levels:
             positives, negatives = evidence[level]
             for criterion in run.active(level):
                 criterion.history.append(
@@ -657,13 +845,22 @@ class Controller:
         run.unexplained = [
             s.id for s in unexplained(run.cells, run.active("coarse"), evidence["coarse"][1])
         ]
-        run.nitpicks = [s.id for s in unexplained(run.cells, run.active(), evidence["fine"][1])]
+        run.nitpicks = (
+            []
+            if decision
+            else [s.id for s in unexplained(run.cells, run.active(), evidence["fine"][1])]
+        )
         quiet = not targets["coarse"] and not changed["coarse"]
         run.stable = run.stable + 1 if quiet else 0
-        run.stable_fine = run.stable_fine + 1 if not changed["fine"] else 0
+        if decision:
+            run.stable_fine = run.stable
+        else:
+            run.stable_fine = run.stable_fine + 1 if not changed["fine"] else 0
         run.progress = {}
 
-        if min(run.stable, run.stable_fine) >= settings.stable_rounds:
+        # No criterion yet means the ratings taught nothing, which is no convergence at all
+        learned = bool(run.active()) or not decision
+        if learned and min(run.stable, run.stable_fine) >= settings.stable_rounds:
             run.phase = "converged"
             run.log("converged", stable=run.stable, stable_fine=run.stable_fine)
             await self._checkpoint()
@@ -709,8 +906,11 @@ class Controller:
         asking for new ones
         """
         settings = self.settings
+        decision = run.mode == "decision"
         support = settings.coarse_support if level == "coarse" else settings.fine_support
         pending = [c for c in run.criteria if c.status == "pending" and c.level == level]
+        if decision and len(targets) < support and not pending:
+            return []
         # A ban lasts while a positive that breaks the criterion is still in the evidence
         banned = [
             c
@@ -721,22 +921,29 @@ class Controller:
             and not necessary(run.cells, c, positives, settings.tolerance)
         ]
         if not pending:
-            self._progress(f"Proposing {level} criteria", 0, 1)
+            self._progress(
+                "Proposing decision criteria" if decision else f"Proposing {level} criteria", 0, 1
+            )
             await self._checkpoint()
             # Strong verdicts go first, so the limits never cut one
             shown_pos = sorted(positives, key=lambda s: not s.strong)[:PROPOSE_POSITIVES]
-            shown_neg = sorted(targets, key=lambda s: not s.pinned)[:PROPOSE_REJECTED]
+            negative_limit = max(PROPOSE_REJECTED, support) if decision else PROPOSE_REJECTED
+            shown_neg = sorted(targets, key=lambda s: not (s.pinned or decision and s.hard))[
+                :negative_limit
+            ]
             await self._renders(shown_pos + shown_neg)
+            proposer = settings.for_decision_role("inference") if decision else settings
             proposals = await propose(
                 self.chat,
                 run.prompt,
                 shown_pos,
                 shown_neg,
                 run.criteria,
-                settings,
+                proposer,
                 run.output_format,
                 level,
                 banned,
+                run.mode,
             )
             for kind, text in proposals:
                 live = [c for c in run.criteria if c.status in ("active", "pending")]

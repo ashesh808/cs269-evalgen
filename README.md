@@ -28,6 +28,10 @@ The model setting is a model id, by default `z-ai/glm-5.3-flash`, and the settin
 ## Using it
 
 The top bar holds the prompt, then run, restart and stop, then the criteria table, settings and export.
+Choose **Design Loop** or **Decision Loop** at the top. The session saves each mode's run and
+settings separately, so switching back resumes that mode where you left it.
+
+### Design Loop
 
 1. Write a prompt and press run, or Ctrl+Enter.
 2. Grade each draft with the buttons, the arrow keys (Shift for hard), the keys 1 to 4, or a swipe (a long one for hard).
@@ -49,7 +53,29 @@ Clicking a sample in the criteria table changes its verdict, for any sample stil
 Criteria are kept out of the grading view so the list cannot steer the verdicts.
 The run is saved to `data/run.json` after every change, so a server restart resumes where it stopped.
 
+### Decision Loop
+
+Describe a decision domain, such as how an assistant should handle calendar conflicts. Scan the
+facts, compare the available options, and rate the **Proposed Decision**. Open **Action details** when
+you need the steps behind an action. Use **Hard No** or **No** when you disagree, and **Yes** or
+**Hard Yes** when you agree. Both kinds of No count as negative evidence.
+
+Nearby cards compare a baseline with variations that each change one fact, option attribute,
+unknown, or proposed action. After you submit a round, EvalLoop uses the ratings to infer and revise
+criteria. Later rounds can explore exceptions and interactions while retaining a specific comparison.
+Scenarios that challenge existing criteria stay available for you to rate.
+
+Decision Loop settings let you select a model, reasoning level, and temperature independently for
+scenario generation, criteria inference, and criteria evaluation. Blank fields use the shared model
+settings and temperatures. Model pickers search the configured provider's catalog.
+
+When the run ends, review the **Decision Policy** and copy it or download it as a UTF-8 text file.
+It contains the active criteria, the reason the run ended, and the scope of the inferred preferences.
+External actions require separate authorization. The ZIP export includes the policy and run history.
+
 ## The algorithm
+
+The algorithm below describes Design Loop.
 
 ### Model
 

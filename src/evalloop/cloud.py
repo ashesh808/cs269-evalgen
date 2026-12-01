@@ -65,6 +65,9 @@ class SessionCalls:
     def read(self) -> str:
         return self.text
 
+    def replace(self, text: str) -> None:
+        self.text = text
+
 
 class HostedController(Controller):
     def __init__(self, record: dict[str, Any], catalog: LLMClient) -> None:
@@ -72,6 +75,8 @@ class HostedController(Controller):
         super().__init__(catalog, cloud_model_settings().loop, None, self.history)
         self.overrides = record.get("settings", {})
         self.run = from_dict(record["run"]) if record.get("run") else None
+        self.mode = record.get("mode", "design")
+        self.inactive_modes = record.get("inactive_modes", {})
         self.past = record.get("past", [])
         self.job: dict[str, Any] | None = record.get("job")
 
@@ -99,7 +104,7 @@ class HostedController(Controller):
             self.job = None
 
     async def end(self, outcome: str, note: str) -> None:
-        if note.strip():
+        if self.mode == "design" and note.strip():
             self.chat = await gateway_client(self.history)
         try:
             async with asyncio.timeout(235):
@@ -109,6 +114,8 @@ class HostedController(Controller):
 
     def record(self) -> dict[str, object]:
         return {
+            "mode": self.mode,
+            "inactive_modes": self.inactive_modes,
             "run": self.run.to_dict() if self.run else None,
             "settings": self.overrides,
             "calls": self.history.read(),

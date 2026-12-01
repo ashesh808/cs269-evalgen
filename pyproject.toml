@@ -51,6 +51,7 @@ layers = [
   "evalloop.export",
   "evalloop.loop",
   "evalloop.steps",
+  "evalloop.scenario",
   "evalloop.render",
   "evalloop.logic",
   "evalloop.state",
