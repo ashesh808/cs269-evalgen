@@ -161,7 +161,8 @@ class LLMClient:
             except APIError as error:
                 self._record(role, model, messages, "", start, attempt, repr(error))
                 raise LLMError(f"{role} call failed: {error}") from error
-            text = (response.choices[0].message.content or "").strip()
+            content = response.choices[0].message.content if response.choices else None
+            text = (content or "").strip()
             self._record(role, model, messages, text, start, attempt, None)
             if text:
                 return text
