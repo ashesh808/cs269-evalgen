@@ -20,6 +20,13 @@ from evalloop.config import LLMConfig
 Message = dict[str, Any]
 CallLogger = Callable[[dict[str, object]], None]
 
+
+class CallHistory(Protocol):
+    def clear(self) -> None: ...
+
+    def read(self) -> str: ...
+
+
 # An empty reply is retried this many times before the call fails
 EMPTY_RETRIES = 3
 
@@ -100,6 +107,7 @@ class LLMClient:
             timeout=config.timeout,
             max_retries=config.max_retries,
         )
+        self._provider = config.provider
         self._log = log
         self._limit: tuple[int, asyncio.Semaphore] | None = None
 
@@ -140,7 +148,11 @@ class LLMClient:
         Raises:
             LLMError: The server failed, or every attempt came back empty.
         """
-        extra: dict[str, object] = {"chat_template_kwargs": {"enable_thinking": thinking}}
+        extra: dict[str, object]
+        if self._provider == "gateway":
+            extra = {"reasoning": {"effort": "medium" if thinking else "none"}}
+        else:
+            extra = {"chat_template_kwargs": {"enable_thinking": thinking}}
         if schema is not None:
             extra["response_format"] = {
                 "type": "json_schema",

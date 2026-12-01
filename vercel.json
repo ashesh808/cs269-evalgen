@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "fluid": true,
+  "installCommand": "",
+  "regions": ["sfo1"],
+  "functions": {
+    "app.py": {
+      "maxDuration": 300,
+      "includeFiles": "{config.toml,src/evalloop/prompts/**,src/evalloop/web/**}",
+      "excludeFiles": "{tests/**,experiment/**,transcripts/**,**/*.pdf}"
+    }
+  }
+}

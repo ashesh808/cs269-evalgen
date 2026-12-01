@@ -10,7 +10,7 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 Value = str | int | float | bool
 
@@ -21,6 +21,7 @@ class LLMConfig:
     timeout: float = 300.0
     max_retries: int = 2
     api_key: str = "local"
+    provider: Literal["llama.cpp", "gateway"] = "llama.cpp"
 
 
 @dataclass(frozen=True)

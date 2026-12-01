@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal
 
 from evalloop.config import LoopSettings, Value, coerce, resolve
-from evalloop.llm import CallLog, Chat, LLMError
+from evalloop.llm import CallHistory, Chat, LLMError
 from evalloop.scoring import converged, is_duplicate, tally, worth_judging
 from evalloop.state import BUSY, Criterion, Run, Sample, from_dict
 from evalloop.steps import DraftError, draft, judge, propose
@@ -30,7 +30,11 @@ class Controller:
     """
 
     def __init__(
-        self, chat: Chat, base: LoopSettings, run_file: Path, calls: CallLog | None = None
+        self,
+        chat: Chat,
+        base: LoopSettings,
+        run_file: Path | None,
+        calls: CallHistory | None = None,
     ) -> None:
         self.chat = chat
         self.calls = calls
@@ -63,7 +67,7 @@ class Controller:
 
     def _load(self) -> None:
         """Restore the saved run and overrides, marking interrupted work as stopped."""
-        if not self.run_file.exists():
+        if self.run_file is None or not self.run_file.exists():
             return
         saved = json.loads(self.run_file.read_text())
         for name, value in saved.get("settings", {}).items():
@@ -83,6 +87,8 @@ class Controller:
 
     def save(self) -> None:
         """Write the run and overrides atomically, so a crash never leaves half a file."""
+        if self.run_file is None:
+            return
         self.run_file.parent.mkdir(parents=True, exist_ok=True)
         payload = {"settings": self.overrides, "run": self.run.to_dict() if self.run else None}
         temp = self.run_file.with_suffix(".tmp")

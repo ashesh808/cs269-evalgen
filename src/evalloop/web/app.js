@@ -40,10 +40,15 @@ async function api(path, body, method) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(path, options);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || `${response.status} ${response.statusText}`);
-  return data;
+  for (let attempt = 0; ; attempt++) {
+    const response = await fetch(path, options);
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) return data;
+    if (response.status !== 409 || !data.retry || attempt === 5) {
+      throw new Error(data.detail || `${response.status} ${response.statusText}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1) + Math.random() * 200));
+  }
 }
 
 async function act(path, body, method) {

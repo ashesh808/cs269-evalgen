@@ -1,0 +1,22 @@
+# Upload the application and its build metadata. Study data and local files stay off Vercel.
+/*
+!/.python-version
+!/.vercelignore
+!/README.md
+!/app.py
+!/config.toml
+!/flows.py
+!/pyproject.toml
+!/src
+!/src/**
+!/uv.lock
+!/vercel.json
+
+.DS_Store
+.env
+.env.*
+__pycache__/
+*.egg-info/
+*.key
+*.pdf
+*.pem

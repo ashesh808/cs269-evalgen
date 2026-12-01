@@ -118,3 +118,10 @@ src/          the evalloop package
 tests/        unit tests per module, live tests under integration/
 data/         run state and call log, gitignored
 ```
+
+## Vercel
+
+The hosted app runs the FastAPI entry point in `app.py` and uses Vercel Workflow for model calls.
+Each browser keeps its own run in a linked private Vercel Blob store.
+The deployment uses `BLOB_STORE_ID`, the linked Blob credentials, and `EVALGEN_API_KEY` for the
+`zai/glm-5.3-flash` model on Vercel AI Gateway.
