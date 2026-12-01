@@ -1,5 +1,6 @@
 """Stores hosted sessions in private Vercel Blob with conditional updates."""
 
+import logging
 import os
 import re
 import time
@@ -13,6 +14,9 @@ from vercel.oidc.aio import get_vercel_oidc_token
 _BLOB_API = "https://vercel.com/api/blob/"
 _SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _STORE_ID = re.compile(r"[A-Za-z0-9]{1,63}")
+
+# Blob paths carry a session identifier and should not appear in HTTP access logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 class SessionStoreError(RuntimeError):
@@ -68,7 +72,7 @@ async def read_session(session_id: str) -> tuple[dict[str, Any], str | None]:
     response = await _request(
         "GET",
         f"https://{store_id}.private.blob.vercel-storage.com/{pathname}",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"},
         params={"cache": "0"},
     )
     if response.status_code == 404:
@@ -80,7 +84,7 @@ async def read_session(session_id: str) -> tuple[dict[str, Any], str | None]:
     except ValueError:
         raise SessionStoreError("Vercel Blob returned invalid session JSON") from None
     etag = response.headers.get("etag")
-    if not isinstance(state, dict) or not etag:
+    if not isinstance(state, dict) or not etag or etag.startswith("W/"):
         raise SessionStoreError("Vercel Blob returned an invalid session or ETag")
     return state, etag
 

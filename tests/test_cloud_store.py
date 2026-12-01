@@ -37,6 +37,7 @@ def test_read_session_uses_private_origin_and_preserves_etag(
         assert request.url.host == "durable123.private.blob.vercel-storage.com"
         assert request.url.params == httpx.QueryParams({"cache": "0"})
         assert request.headers["Authorization"] == "Bearer test-token"
+        assert request.headers["Accept-Encoding"] == "identity"
         if request.url.path.endswith("/missing.json"):
             return httpx.Response(404)
         assert request.url.path == "/evalloop/preview/session_123.json"
@@ -115,9 +116,11 @@ def test_invalid_session_id_is_rejected() -> None:
         asyncio.run(cloud_store.read_session("../someone-else"))
 
 
-def test_read_without_an_etag_is_not_a_creatable_session(
+@pytest.mark.parametrize("headers", [{}, {"ETag": 'W/"compressed"'}])
+def test_read_without_a_strong_etag_is_not_a_creatable_session(
     configure_blob: Callable[..., None],
+    headers: dict[str, str],
 ) -> None:
-    configure_blob(lambda _: httpx.Response(200, json={"run": None}))
+    configure_blob(lambda _: httpx.Response(200, json={"run": None}, headers=headers))
     with pytest.raises(cloud_store.SessionStoreError, match="invalid session or ETag"):
         asyncio.run(cloud_store.read_session("session_123"))
