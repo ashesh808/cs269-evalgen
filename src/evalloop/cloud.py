@@ -114,13 +114,13 @@ async def reconcile_job(session_id: str, record: dict[str, Any]) -> bool:
 
 
 def create_cloud_app() -> FastAPI:
-    app = create_app()
+    app = create_app(gateway_catalog=True)
 
     @app.middleware("http")
     async def attach_session(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if not request.url.path.startswith("/api/"):
+        if request.url.path == "/api/models" or not request.url.path.startswith("/api/"):
             return await call_next(request)
         cookie = request.cookies.get(COOKIE, "")
         new_cookie = not SESSION_ID.fullmatch(cookie)

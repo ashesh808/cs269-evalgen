@@ -7,6 +7,7 @@ import pytest
 from openai.types.chat import ChatCompletion
 
 from evalloop.config import LLMConfig
+from evalloop.gateway import GatewayCatalogError, GatewayModel
 from evalloop.llm import LLMClient, Message
 
 
@@ -50,8 +51,28 @@ def test_retries_completion_with_no_choices() -> None:
     }
 
 
-@pytest.mark.parametrize(("thinking", "effort"), [(False, "none"), (True, "medium")])
-def test_gateway_sends_reasoning_effort_with_images_and_schema(thinking: bool, effort: str) -> None:
+@pytest.mark.parametrize(
+    ("model", "efforts", "toggle", "thinking", "expected_reasoning", "expected_temperature"),
+    [
+        ("zai/glm-5.3-flash", ("low", "high", "max"), False, False, {"effort": "none"}, 0),
+        ("zai/glm-5.3-flash", ("low", "high", "max"), False, True, {"effort": "low"}, 0),
+        ("openai/gpt-5.4-mini", ("none", "medium"), True, True, {"effort": "medium"}, None),
+        ("openai/gpt-6-astra", ("low", "medium"), False, False, {"effort": "low"}, None),
+        ("alibaba/qwen-3-14b", (), True, True, {"enabled": True}, 0),
+        ("alibaba/qwen-3-14b", (), True, False, {"enabled": False}, 0),
+        ("anthropic/claude-sonnet-5", ("none", "medium"), True, False, {"effort": "none"}, None),
+        ("openai/gpt-4o", (), False, True, None, 0),
+        ("custom/model", (), False, True, {"effort": "medium"}, 0),
+    ],
+)
+def test_gateway_uses_model_capabilities_with_images_and_schema(
+    model: str,
+    efforts: tuple[str, ...],
+    toggle: bool,
+    thinking: bool,
+    expected_reasoning: dict[str, str | bool] | None,
+    expected_temperature: float | None,
+) -> None:
     client = LLMClient(LLMConfig(base_url="https://ai-gateway.vercel.sh/v1", provider="gateway"))
     messages: list[Message] = [
         {
@@ -79,36 +100,58 @@ def test_gateway_sends_reasoning_effort_with_images_and_schema(thinking: bool, e
                 }
             ],
             "created": 0,
-            "model": "zai/glm-5.3-flash",
+            "model": model,
             "object": "chat.completion",
         }
     )
     create = AsyncMock(return_value=reply)
-    with patch.object(client._client.chat.completions, "create", create):
+    capabilities: GatewayModel = {
+        "id": model,
+        "name": model,
+        "reasoning": bool(toggle or efforts),
+        "reasoning_efforts": efforts,
+        "reasoning_toggle": toggle,
+        "temperature": not model.startswith("anthropic/"),
+        "vision": True,
+        "max_tokens": 32,
+    }
+    if model == "custom/model":
+        catalog = AsyncMock(side_effect=GatewayCatalogError("temporarily unavailable"))
+    else:
+        catalog = AsyncMock(return_value=(capabilities,))
+    with (
+        patch.object(client._client.chat.completions, "create", create),
+        patch("evalloop.llm.gateway_models", catalog),
+    ):
         result = asyncio.run(
             client.chat(
                 messages,
                 role="judge",
-                model="zai/glm-5.3-flash",
+                model=model,
                 thinking=thinking,
                 temperature=0,
-                max_tokens=32,
+                max_tokens=64,
                 concurrency=1,
                 schema=schema,
             )
         )
 
     assert result == '{"accept":true}'
-    create.assert_awaited_once_with(
-        model="zai/glm-5.3-flash",
-        messages=messages,
-        temperature=0,
-        max_tokens=32,
-        extra_body={
-            "reasoning": {"effort": effort},
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {"name": "reply", "strict": True, "schema": schema},
-            },
+    extra: dict[str, object] = {
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "reply", "strict": True, "schema": schema},
         },
+    }
+    if expected_reasoning is not None:
+        extra["reasoning"] = expected_reasoning
+    expected_options = (
+        {"temperature": expected_temperature} if expected_temperature is not None else {}
+    )
+    create.assert_awaited_once_with(
+        model=model,
+        messages=messages,
+        max_tokens=64 if model == "custom/model" else 32,
+        extra_body=extra,
+        **expected_options,
     )

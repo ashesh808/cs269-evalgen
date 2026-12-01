@@ -125,3 +125,7 @@ The hosted app runs the FastAPI entry point in `app.py` and uses Vercel Workflow
 Each browser keeps its own run in a linked private Vercel Blob store.
 The deployment uses `BLOB_STORE_ID`, the linked Blob credentials, and `EVALGEN_API_KEY` for the
 `zai/glm-5.3-flash` model on Vercel AI Gateway.
+
+In Settings, open **Browse models** beside the Model field and search by name or ID.
+You can also enter a Gateway model ID such as `openai/gpt-5.4-mini` directly. Save the settings
+to use the model the next time you start or submit a round.

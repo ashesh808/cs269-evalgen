@@ -288,7 +288,34 @@ button, textarea, input, select { font: inherit; color: inherit; }
   padding: 0.4rem 0.6rem; font-size: 0.9rem;
 }
 .field input::placeholder { color: var(--overlay1); }
-.field.set input, .field.set select { border-color: color-mix(in srgb, var(--primary) 60%, transparent); }
+.field.set input[name], .field.set select { border-color: color-mix(in srgb, var(--primary) 60%, transparent); }
+
+.model-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem; }
+.model-toggle { white-space: nowrap; min-height: 0; padding: 0.35rem 0.6rem; font-size: 0.78rem; }
+.model-picker {
+  grid-column: 2; min-width: 0; padding: 0.45rem; border: 1px solid var(--surface2);
+  border-radius: 10px; background: var(--base);
+}
+#model-status { padding: 0.55rem 0.25rem 0.15rem; color: var(--subtext0); font-size: 0.8rem; }
+#model-status:empty { display: none; }
+#model-results {
+  list-style: none; max-height: 13rem; max-height: min(13rem, 30dvh); overflow: auto;
+  margin: 0.3rem 0 0; padding: 0; overscroll-behavior: contain;
+}
+#model-results:empty { display: none; }
+#model-results button {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.5rem;
+  width: 100%; padding: 0.4rem 0.5rem; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text); text-align: left; cursor: pointer;
+}
+#model-results button:hover, #model-results button:focus-visible { background: var(--surface0); }
+#model-results button[aria-pressed="true"] { border-color: var(--overlay0); }
+.model-name { font-size: 0.85rem; font-weight: 650; overflow-wrap: anywhere; }
+#model-results code {
+  grid-column: 1 / -1; font-family: 'Maple Mono', ui-monospace, monospace;
+  color: var(--subtext0); font-size: 0.72rem; overflow-wrap: anywhere;
+}
+.model-support { grid-column: 2; grid-row: 1; color: var(--subtext1); font-size: 0.7rem; }
 
 .toast {
   position: fixed; left: 50%; bottom: 1.25rem; transform: translate(-50%, 150%);
@@ -311,6 +338,7 @@ button, textarea, input, select { font: inherit; color: inherit; }
   .row > .chip { grid-column: 1 / -1; justify-self: start; }
   .field { grid-template-columns: 1fr; }
   .field small { grid-column: 1; }
+  .model-picker { grid-column: 1; }
   .kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

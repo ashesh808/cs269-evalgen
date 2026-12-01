@@ -501,6 +501,99 @@ function openTable() {
 
 // ---------- Settings ----------
 
+let gatewayCatalog = null;
+
+function setupModelPicker() {
+  const input = $('f-model');
+  const toggle = $('model-browse');
+  const panel = $('model-picker');
+  const search = $('model-search');
+  const results = $('model-results');
+  const status = $('model-status');
+  const help = $('model-help');
+  let models = [];
+
+  function updateHelp() {
+    const model = models.find(({ id }) => id === (input.value.trim() || input.placeholder));
+    help.textContent = model && !model.vision
+      ? 'For SVG runs with this model, set Judge → SVG shown as to source.'
+      : 'Enter a model ID in the form provider/model-name, or browse the Gateway catalog.';
+  }
+
+  function renderMatches() {
+    const terms = search.value.trim().toLowerCase().split(/\s+/);
+    const current = input.value.trim() || input.placeholder;
+    const matches = models.filter((model) => {
+      const text = `${model.name} ${model.id}`.toLowerCase();
+      return terms.every((term) => text.includes(term));
+    });
+    status.textContent = matches.length ? '' : 'No models match this search.';
+    results.innerHTML = matches.map((model) => `
+      <li><button type="button" data-model-id="${esc(model.id)}" aria-pressed="${model.id === current}">
+        <span class="model-name">${esc(model.name)}</span>
+        <code>${esc(model.id)}</code>
+        <span class="model-support">${model.vision ? 'Image input' : 'Text input'}</span>
+      </button></li>`).join('');
+  }
+
+  function closePicker() {
+    panel.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+  }
+
+  toggle.addEventListener('click', async () => {
+    if (!panel.hidden) {
+      closePicker();
+      return;
+    }
+    panel.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    search.focus();
+    if (!gatewayCatalog) {
+      gatewayCatalog = api('/api/models').catch((error) => {
+        gatewayCatalog = null;
+        throw error;
+      });
+    }
+    status.textContent = 'Loading Gateway models…';
+    try {
+      ({ models } = await gatewayCatalog);
+      renderMatches();
+      updateHelp();
+    } catch {
+      status.textContent = 'The catalog is unavailable. You can still enter a model ID.';
+    }
+  });
+
+  search.addEventListener('input', () => { if (models.length) renderMatches(); });
+  search.addEventListener('keydown', (event) => {
+    const first = results.querySelector('button');
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      first?.click();
+    } else if (event.key === 'ArrowDown' && first) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+  panel.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePicker();
+      toggle.focus();
+    }
+  });
+  results.addEventListener('click', (event) => {
+    const choice = event.target.closest('button[data-model-id]');
+    if (!choice) return;
+    input.value = choice.dataset.modelId;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    closePicker();
+    input.focus();
+  });
+  input.addEventListener('input', updateHelp);
+}
+
 function fieldInput(row) {
   const name = `f-${row.name}`;
   const value = row.value ?? '';
@@ -512,7 +605,17 @@ function fieldInput(row) {
   const type = row.type === 'str' ? 'text' : 'number';
   const step = row.type === 'int' ? '1' : 'any';
   const bounds = `${row.low !== null ? `min="${row.low}"` : ''} ${row.high !== null ? `max="${row.high}"` : ''}`;
-  return `<input id="${name}" name="${row.name}" type="${type}" step="${step}" ${bounds} value="${esc(value)}" placeholder="${esc(row.default)}">`;
+  const input = `<input id="${name}" name="${row.name}" type="${type}" step="${step}" ${bounds} value="${esc(value)}" placeholder="${esc(row.default)}">`;
+  if (row.name !== 'model' || S.model_catalog !== 'gateway') return input;
+  return `<div class="model-control">
+    ${input}
+    <button type="button" class="btn ghost model-toggle" id="model-browse" aria-expanded="false" aria-controls="model-picker">Browse models</button>
+  </div>
+  <div class="model-picker" id="model-picker" hidden>
+    <input id="model-search" type="search" aria-label="Search Gateway models" placeholder="Search by name or ID" autocomplete="off">
+    <div id="model-status" role="status"></div>
+    <ul id="model-results" aria-label="Gateway model results"></ul>
+  </div>`;
 }
 
 function openSettings() {
@@ -525,12 +628,15 @@ function openSettings() {
         <div class="field${row.value !== null ? ' set' : ''}">
           <label for="f-${row.name}">${esc(row.label)}</label>
           ${fieldInput(row)}
-          <small>${esc(row.help)}</small>
+          ${row.name === 'model' && S.model_catalog === 'gateway'
+            ? '<small id="model-help">Enter a model ID in the form provider/model-name, or browse the Gateway catalog.</small>'
+            : `<small>${esc(row.help)}</small>`}
         </div>`).join('')}
     </div>`).join('');
-  $('settings-body').querySelectorAll('input, select').forEach((el) => el.addEventListener('input', () => {
+  $('settings-body').querySelectorAll('input[name], select[name]').forEach((el) => el.addEventListener('input', () => {
     el.closest('.field').classList.toggle('set', el.value !== '');
   }));
+  if ($('model-browse')) setupModelPicker();
   $('settings-dialog').showModal();
 }
 
@@ -538,7 +644,10 @@ function setupSettings() {
   $('settings-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const values = {};
-    $('settings-body').querySelectorAll('input, select').forEach((el) => { values[el.name] = el.value === '' ? null : el.value; });
+    $('settings-body').querySelectorAll('input[name], select[name]').forEach((el) => {
+      const value = el.name === 'model' ? el.value.trim() : el.value;
+      values[el.name] = value === '' ? null : value;
+    });
     if (await act('/api/settings', { values }, 'PUT')) {
       $('settings-dialog').close();
       toast('Settings saved');

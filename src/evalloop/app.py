@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from evalloop.config import describe
 from evalloop.export import build_zip
+from evalloop.gateway import GatewayCatalogError, GatewayModelSummary, gateway_models
 from evalloop.llm import CallHistory
 from evalloop.loop import Controller, LoopError
 
@@ -53,13 +54,19 @@ def get_session(request: Request) -> AppSession:
 Session = Annotated[AppSession, Depends(get_session)]
 
 
-def create_app(controller: Controller | None = None, calls: CallHistory | None = None) -> FastAPI:
+def create_app(
+    controller: Controller | None = None,
+    calls: CallHistory | None = None,
+    *,
+    gateway_catalog: bool = False,
+) -> FastAPI:
     """
     Builds the web app around one controller
 
     Args:
         controller: Owns the run and its settings.
         calls: The LLM call log bundled into exports, when kept.
+        gateway_catalog: Offer the public Vercel AI Gateway model catalog.
 
     Returns:
         The FastAPI app, with the UI mounted at the root.
@@ -86,7 +93,19 @@ def create_app(controller: Controller | None = None, calls: CallHistory | None =
             "run": run.to_dict(renders=False) if run else None,
             "busy": controller.busy,
             "settings": describe(controller.base, controller.overrides),
+            "model_catalog": "gateway" if gateway_catalog else None,
         }
+
+    if gateway_catalog:
+
+        @app.get("/api/models")
+        async def get_models(response: Response) -> dict[str, tuple[GatewayModelSummary, ...]]:
+            try:
+                models = await gateway_models()
+            except GatewayCatalogError as error:
+                raise HTTPException(503, "The Gateway model catalog is unavailable") from error
+            response.headers["Cache-Control"] = "public, max-age=300, s-maxage=300"
+            return {"models": models}
 
     @app.get("/api/state")
     async def get_state(session: Session) -> dict[str, object]:

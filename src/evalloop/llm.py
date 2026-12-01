@@ -10,12 +10,13 @@ import json
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, Protocol, TypedDict, cast
 
 from openai import APIError, AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from evalloop.config import LLMConfig
+from evalloop.gateway import GatewayCatalogError, GatewayModel, gateway_models
 
 Message = dict[str, Any]
 CallLogger = Callable[[dict[str, object]], None]
@@ -33,6 +34,33 @@ EMPTY_RETRIES = 3
 
 class LLMError(RuntimeError):
     """The server failed, or kept returning empty replies"""
+
+
+class _SamplingOptions(TypedDict, total=False):
+    temperature: float
+
+
+def _gateway_reasoning(model: GatewayModel | None, thinking: bool) -> dict[str, str | bool] | None:
+    if model is None:
+        return {"effort": "medium" if thinking else "none"}
+    if not model["reasoning"]:
+        return None
+
+    efforts = model["reasoning_efforts"]
+    # GLM's catalog lists enabled efforts, while Gateway also accepts "none" to disable it.
+    if not thinking and ("none" in efforts or model["id"] == "zai/glm-5.3-flash"):
+        return {"effort": "none"}
+    if model["reasoning_toggle"] and (not efforts or not thinking):
+        return {"enabled": thinking}
+    if not efforts:
+        return {"effort": "medium" if thinking else "none"}
+
+    preference = (
+        ("medium", "low", "high", "minimal", "xhigh", "max")
+        if thinking
+        else ("minimal", "low", "medium", "high", "xhigh", "max")
+    )
+    return {"effort": next((level for level in preference if level in efforts), efforts[0])}
 
 
 class Chat(Protocol):
@@ -148,9 +176,30 @@ class LLMClient:
         Raises:
             LLMError: The server failed, or every attempt came back empty.
         """
-        extra: dict[str, object]
+        sampling: _SamplingOptions = {"temperature": temperature}
         if self._provider == "gateway":
-            extra = {"reasoning": {"effort": "medium" if thinking else "none"}}
+            try:
+                catalog = await gateway_models()
+            except GatewayCatalogError:
+                catalog = ()
+            capabilities = next((entry for entry in catalog if entry["id"] == model), None)
+            extra: dict[str, object] = {}
+            reasoning = _gateway_reasoning(capabilities, thinking)
+            if reasoning is not None:
+                extra["reasoning"] = reasoning
+            if capabilities:
+                limit = capabilities["max_tokens"]
+                if limit is not None:
+                    max_tokens = min(max_tokens, limit)
+                if not capabilities["temperature"]:
+                    sampling = {}
+            if (
+                model.startswith(("openai/gpt-5", "openai/gpt-6"))
+                and reasoning
+                and reasoning.get("effort") != "none"
+                and reasoning.get("enabled") is not False
+            ):
+                sampling = {}
         else:
             extra = {"chat_template_kwargs": {"enable_thinking": thinking}}
         if schema is not None:
@@ -166,9 +215,9 @@ class LLMClient:
                     response = await self._client.chat.completions.create(
                         model=model,
                         messages=cast("list[ChatCompletionMessageParam]", messages),
-                        temperature=temperature,
                         max_tokens=max_tokens,
                         extra_body=extra,
+                        **sampling,
                     )
             except APIError as error:
                 self._record(role, model, messages, "", start, attempt, repr(error))
