@@ -268,6 +268,7 @@ async def run_phase(session_id: str, job_id: str) -> None:
     controller.overrides = overrides
     run = ReplayRun(**vars(from_dict(snapshot["run"])))
     run.started_at = snapshot["started_at"]
+    controller.mode = run.mode
     controller.run = run
     try:
         if snapshot["phase"] == "drafting":

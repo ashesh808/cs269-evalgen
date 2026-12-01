@@ -32,6 +32,8 @@ class CallHistory(Protocol):
 
     def read(self) -> str: ...
 
+    def replace(self, text: str) -> None: ...
+
 
 def style_body(style: str, thinking: bool) -> dict[str, object]:
     """
@@ -142,6 +144,14 @@ class CallLog:
     def read(self) -> str:
         """The whole log as text, empty when no call was made."""
         return self.path.read_text() if self.path.exists() else ""
+
+    def replace(self, text: str) -> None:
+        """Swap the whole log for saved text, as when a mode's session is restored."""
+        if not text:
+            self.clear()
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(text)
 
 
 class LLMClient:

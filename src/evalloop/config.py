@@ -6,13 +6,15 @@ Loop variables carry their own label, bounds and help so the settings popup is g
 """
 
 import dataclasses
+import math
 import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 Value = str | int | float | bool
+DecisionRole = Literal["scenario", "inference", "evaluation"]
 
 
 # The environment variable holding the provider's key
@@ -46,13 +48,16 @@ class PathsConfig:
 
 
 def knob(
-    default: Value,
+    default: Value | None,
     group: str,
     label: str,
     help: str,
     low: float | None = None,
     high: float | None = None,
     options: tuple[str, ...] = (),
+    *,
+    decision_role: DecisionRole | None = None,
+    fallback: str | None = None,
 ) -> Any:  # noqa: ANN401
     """
     Declares one loop variable with the metadata the settings popup renders
@@ -65,6 +70,8 @@ def knob(
         low: The smallest allowed number, for numeric variables.
         high: The largest allowed number, for numeric variables.
         options: The allowed values, for choice variables.
+        decision_role: The Decision Loop stage using a role override.
+        fallback: The shared setting to inherit when a role override is unset.
 
     Returns:
         A dataclass field carrying the metadata.
@@ -76,8 +83,50 @@ def knob(
         "low": low,
         "high": high,
         "options": options,
+        "decision_role": decision_role,
+        "fallback": fallback,
     }
     return field(default=default, metadata=meta)
+
+
+def role_knob(
+    role: DecisionRole,
+    fallback: Literal["model", "thinking", "draft_temperature", "judge_temperature"],
+) -> Any:  # noqa: ANN401
+    """Declare an optional role override with the same type and bounds as its shared setting."""
+    group = {
+        "scenario": "Scenario generation",
+        "inference": "Criteria inference",
+        "evaluation": "Criteria evaluation",
+    }[role]
+    if fallback == "model":
+        return knob(
+            None,
+            group,
+            "Model",
+            "Leave blank to use the shared model.",
+            decision_role=role,
+            fallback=fallback,
+        )
+    if fallback == "thinking":
+        return knob(
+            None,
+            group,
+            "Thinking",
+            "Uses the shared thinking setting by default.",
+            decision_role=role,
+            fallback=fallback,
+        )
+    return knob(
+        None,
+        group,
+        "Temperature",
+        "Leave blank to use the shared temperature.",
+        0.0,
+        2.0,
+        decision_role=role,
+        fallback=fallback,
+    )
 
 
 @dataclass(frozen=True)
@@ -182,6 +231,36 @@ class LoopSettings:
         "What the proposer and judge see of an SVG sample.",
         options=("source", "image", "both"),
     )
+    scenario_model: str | None = role_knob("scenario", "model")
+    scenario_thinking: bool | None = role_knob("scenario", "thinking")
+    scenario_temperature: float | None = role_knob("scenario", "draft_temperature")
+    inference_model: str | None = role_knob("inference", "model")
+    inference_thinking: bool | None = role_knob("inference", "thinking")
+    inference_temperature: float | None = role_knob("inference", "judge_temperature")
+    evaluation_model: str | None = role_knob("evaluation", "model")
+    evaluation_thinking: bool | None = role_knob("evaluation", "thinking")
+    evaluation_temperature: float | None = role_knob("evaluation", "judge_temperature")
+
+    def for_decision_role(self, role: DecisionRole) -> LoopSettings:
+        """Apply this role's overrides while retaining the shared defaults."""
+        model: str | None = getattr(self, f"{role}_model")
+        thinking: bool | None = getattr(self, f"{role}_thinking")
+        temperature: float | None = getattr(self, f"{role}_temperature")
+        return dataclasses.replace(
+            self,
+            model=self.model if model is None else model,
+            thinking=self.thinking if thinking is None else thinking,
+            draft_temperature=(
+                temperature
+                if role == "scenario" and temperature is not None
+                else self.draft_temperature
+            ),
+            judge_temperature=(
+                temperature
+                if role != "scenario" and temperature is not None
+                else self.judge_temperature
+            ),
+        )
 
 
 @dataclass(frozen=True)
@@ -207,9 +286,11 @@ def coerce(name: str, value: object) -> Value:
         KeyError: No loop variable has that name.
         ValueError: The value has the wrong type or lies outside the bounds.
     """
-    spec = {f.name: f for f in dataclasses.fields(LoopSettings)}[name]
-    kind = type(spec.default)
+    specs = {f.name: f for f in dataclasses.fields(LoopSettings)}
+    spec = specs[name]
     meta = spec.metadata
+    fallback = meta["fallback"]
+    kind = type(specs[fallback].default if fallback is not None else spec.default)
     if kind is bool:
         if isinstance(value, bool):
             return value
@@ -228,6 +309,8 @@ def coerce(name: str, value: object) -> Value:
     if isinstance(value, bool):
         raise ValueError(f"{name} must be a number")
     number = int(value) if kind is int else float(value)  # type: ignore[arg-type]
+    if not math.isfinite(number):
+        raise ValueError(f"{name} must be a finite number")
     if kind is int and float(value) != number:  # type: ignore[arg-type]
         raise ValueError(f"{name} must be a whole number")
     if meta["low"] is not None and number < meta["low"]:
@@ -263,18 +346,23 @@ def describe(base: LoopSettings, overrides: dict[str, Value]) -> list[dict[str, 
         One dict per variable, in declaration order.
     """
     rows = []
+    effective = resolve(base, overrides)
     for spec in dataclasses.fields(LoopSettings):
         default = getattr(base, spec.name)
-        rows.append(
-            {
-                "name": spec.name,
-                "type": type(default).__name__,
-                "default": default,
-                "value": overrides.get(spec.name),
-                **{key: spec.metadata[key] for key in ("group", "label", "help", "low", "high")},
-                "options": list(spec.metadata["options"]),
-            }
-        )
+        fallback = spec.metadata["fallback"]
+        if default is None and fallback is not None:
+            default = getattr(effective, fallback)
+        row = {
+            "name": spec.name,
+            "type": type(default).__name__,
+            "default": default,
+            "value": overrides.get(spec.name),
+            **{key: spec.metadata[key] for key in ("group", "label", "help", "low", "high")},
+            "options": list(spec.metadata["options"]),
+        }
+        if role := spec.metadata["decision_role"]:
+            row["decision_role"] = role
+        rows.append(row)
     return rows
 
 

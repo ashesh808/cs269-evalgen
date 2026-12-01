@@ -15,9 +15,17 @@ Level = Literal["coarse", "fine"]
 Status = Literal["active", "removed", "dropped", "pending"]
 Phase = Literal["drafting", "grading", "updating", "converged", "stopped", "error", "ended"]
 Source = Literal["loop", "user"]
+Mode = Literal["design", "decision"]
+
+MODES: tuple[Mode, ...] = ("design", "decision")
 
 # Phases with work in flight, which a server restart cannot resume mid-way
 BUSY: tuple[str, ...] = ("drafting", "updating")
+
+
+def decision_text(situation: str, decision: str) -> str:
+    """The canonical text of a Decision Loop sample, as the judge, proposer and exports read it."""
+    return f"Situation:\n{situation.strip()}\n\nDecision:\n{decision.strip()}"
 
 
 @dataclass
@@ -35,6 +43,8 @@ class Sample:
     pinned: bool = False
     filtered: list[str] = field(default_factory=list)
     probe: str | None = None
+    situation: str = ""
+    decision: str = ""
 
     @property
     def strong(self) -> bool:
@@ -95,6 +105,7 @@ class Run:
     next_sample: int = 0
     next_criterion: int = 0
     created_at: float = field(default_factory=time.time)
+    mode: Mode = "design"
 
     def round_samples(self, round_: int | None = None) -> list[Sample]:
         """
@@ -119,6 +130,9 @@ class Run:
         right kind; the fine level ignores hard nos, as the coarse level explains them
         A standard only tightens, so at the fine level every yes, hard or soft, expires first; a
         hard yes is the best so far, not the best for good, and only a pin never expires
+        A Decision Loop has one level and no such split: every agreement is a positive and every
+        disagreement, soft or hard, a negative, both inside the same k_coarse window and both kept
+        by a pin, since preferences need not tighten over rounds
 
         Args:
             level: coarse or fine.
@@ -138,6 +152,10 @@ class Run:
             key=lambda s: (s.round, s.created_at),
             reverse=True,
         )
+        if self.mode == "decision":
+            positives = [s for s in graded if s.verdict and keep(s, k_coarse)]
+            negatives = [s for s in graded if not s.verdict and keep(s, k_coarse)]
+            return positives, negatives
         if level == "coarse":
             positives = [s for s in graded if (s.verdict or not s.hard) and keep(s, k_coarse)]
             negatives = [s for s in graded if not s.verdict and s.hard and keep(s, k_coarse)]
@@ -233,4 +251,6 @@ def from_dict(data: dict[str, object]) -> Run:
     ]
     run_keys = {f.name for f in dataclasses.fields(Run)}
     fields = {k: v for k, v in raw.items() if k in run_keys}
+    if fields.get("mode") not in MODES:
+        fields["mode"] = "design"
     return Run(**fields, samples=samples, criteria=criteria)  # type: ignore[arg-type]

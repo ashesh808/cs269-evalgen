@@ -25,8 +25,41 @@ PARSE_RETRIES = 2
 SHORT_TOKENS = 4096
 
 
+# A criterion naming a shown scenario describes that one case, not a property
+MENTIONS_SCENARIO = re.compile(
+    r"\b(?:outputs?|scenarios?|situations?|cases?|examples?|samples?)\s*#?\d", re.I
+)
+
+# The aspects a round's scenarios take turns exploring, and the decisions they are asked to reach
+# They only spread the scenarios out; none says which aspect or decision the person prefers
+ASPECTS: tuple[str, ...] = (
+    "a different contextual circumstance than the usual one",
+    "a conflict between two competing priorities with a real trade-off",
+    "an exception to a rule of thumb that would usually apply",
+    "uncertainty or missing information the agent cannot easily resolve",
+    "low stakes where a mistake is cheap to undo",
+    "high stakes where a mistake is costly or hard to undo",
+    "a situation that looks like an earlier one but differs in one important fact",
+)
+DECISION_KINDS: tuple[str, ...] = (
+    "to act autonomously",
+    "to investigate further before acting",
+    "to take no action",
+    "to ask the human for input",
+)
+
+
 class DraftError(RuntimeError):
     """The drafter's reply held no usable output"""
+
+
+class PartialDraft(DraftError):
+    """A scenario reply that parsed but lacks a part, kept so it can be inspected, never graded"""
+
+    def __init__(self, message: str, situation: str, decision: str) -> None:
+        super().__init__(message)
+        self.situation = situation
+        self.decision = decision
 
 
 def extract(reply: str, output_format: str) -> str:
@@ -118,12 +151,98 @@ async def draft(
     return extract(reply, s.output_format)
 
 
+def rating(sample: Sample) -> str:
+    """The human's rating of a Decision Loop sample, in the words the prompts use."""
+    return f"{'STRONGLY ' if sample.hard else ''}{'AGREE' if sample.verdict else 'DISAGREE'}"
+
+
+SCENARIO_SCHEMA: dict[str, object] = {
+    "type": "object",
+    "properties": {"situation": {"type": "string"}, "decision": {"type": "string"}},
+    "required": ["situation", "decision"],
+    "additionalProperties": False,
+}
+
+
+async def generate_decision(
+    chat: Chat,
+    prompt: str,
+    criteria: list[Criterion],
+    agreed: list[Sample],
+    disagreed: list[Sample],
+    s: LoopSettings,
+    position: int,
+    total: int,
+    offset: int = 0,
+) -> tuple[str, str]:
+    """
+    Generates one hypothetical situation and the decision an agent makes in it
+
+    No criterion filters the result; the criteria only tell the generator what to test
+
+    Args:
+        chat: The LLM client.
+        prompt: The domain the person wants to delegate.
+        criteria: The active criteria, hypotheses to probe.
+        agreed: Prior agreed samples, already bounded, shown to avoid repeats.
+        disagreed: Prior disagreed samples, already bounded.
+        s: The scenario role's settings.
+        position: This scenario's place in the round, starting at 1.
+        total: The round size.
+        offset: Rotates which aspect and decision kind each position explores, by round.
+
+    Returns:
+        The situation and the decision.
+
+    Raises:
+        LLMError: The server failed or the reply never parsed.
+        PartialDraft: The reply lacks the situation or the decision.
+    """
+    spot = position - 1 + offset
+    messages: list[Message] = [
+        {"role": "system", "content": render("decision_generate_system")},
+        {
+            "role": "user",
+            "content": render(
+                "decision_generate_user",
+                prompt=prompt,
+                criteria=criteria,
+                agreed=[{"rating": rating(x), "text": x.text} for x in agreed],
+                disagreed=[{"rating": rating(x), "text": x.text} for x in disagreed],
+                position=position,
+                total=total,
+                aspect=ASPECTS[spot % len(ASPECTS)],
+                decision_kind=DECISION_KINDS[spot % len(DECISION_KINDS)],
+            ),
+        },
+    ]
+    parsed = await ask_json(
+        chat,
+        messages,
+        SCENARIO_SCHEMA,
+        "scenario",
+        s,
+        temperature=s.draft_temperature,
+        max_tokens=s.draft_max_tokens,
+    )
+    situation_value = parsed.get("situation")
+    decision_value = parsed.get("decision")
+    situation = situation_value.strip() if isinstance(situation_value, str) else ""
+    decision = decision_value.strip() if isinstance(decision_value, str) else ""
+    if not situation or not decision:
+        missing = "situation" if not situation else "decision"
+        raise PartialDraft(f"scenario reply has no {missing}", situation, decision)
+    return situation, decision
+
+
 async def ask_json(
     chat: Chat,
     messages: list[Message],
     schema: dict[str, object],
     role: str,
     s: LoopSettings,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
 ) -> dict[str, object]:
     """
     Asks for a reply following a JSON schema and parses it, retrying malformed replies
@@ -134,6 +253,8 @@ async def ask_json(
         schema: The JSON schema the reply must follow.
         role: What the call is for, for the log.
         s: The model and judge temperature.
+        temperature: Overrides the judge temperature, for generation.
+        max_tokens: Overrides the reply cap.
 
     Returns:
         The parsed object.
@@ -147,8 +268,8 @@ async def ask_json(
             role=role,
             model=s.model,
             thinking=s.thinking,
-            temperature=s.judge_temperature,
-            max_tokens=SHORT_TOKENS if not s.thinking else s.draft_max_tokens,
+            temperature=s.judge_temperature if temperature is None else temperature,
+            max_tokens=max_tokens or (SHORT_TOKENS if not s.thinking else s.draft_max_tokens),
             concurrency=s.concurrency,
             schema=schema,
         )
@@ -171,6 +292,7 @@ async def propose(
     output_format: str,
     level: str = "coarse",
     banned: list[Criterion] | None = None,
+    mode: str = "design",
 ) -> list[tuple[Kind, str]]:
     """
     Proposes criteria that explain rejections the current criteria miss
@@ -185,6 +307,7 @@ async def propose(
         output_format: svg or text, as recorded on the run.
         level: coarse asks what kind of design is wanted, fine asks which details.
         banned: Criteria a positive still in the evidence breaks, never to be proposed again.
+        mode: design, or decision to propose from agreed and disagreed decisions.
 
     Returns:
         Up to num_new_criteria (kind, text) pairs, possibly none.
@@ -194,18 +317,23 @@ async def propose(
     """
     current = [c for c in criteria if c.status == "active"]
     retired = banned or []
+    decision = mode == "decision"
     head = render(
-        "propose",
+        "decision_propose" if decision else "propose",
         prompt=prompt,
         limit=s.num_new_criteria,
+        support=s.coarse_support,
         current=current,
         retired=retired,
         level=level,
     )
     parts: list[dict[str, object]] = [{"type": "text", "text": head}]
     for index, sample in enumerate(positives + rejected, start=1):
-        verdict = f"{'HARD ' if sample.hard else ''}{'YES' if sample.verdict else 'NO'}"
-        parts.append({"type": "text", "text": f"\nOutput {index}: {verdict}"})
+        if decision:
+            parts.append({"type": "text", "text": f"\nDecision {index}: {rating(sample)}"})
+        else:
+            verdict = f"{'HARD ' if sample.hard else ''}{'YES' if sample.verdict else 'NO'}"
+            parts.append({"type": "text", "text": f"\nOutput {index}: {verdict}"})
         parts.extend(sample_parts(sample, output_format, s.sample_view))
     item = {
         "type": "object",
@@ -230,20 +358,28 @@ async def propose(
         if not isinstance(entry, dict):
             continue
         kind, text = entry.get("kind"), str(entry.get("text", "")).strip()
-        if kind in ("must", "must_not") and text and not MENTIONS_OUTPUT.search(text):
+        banned_words = MENTIONS_SCENARIO if decision else MENTIONS_OUTPUT
+        if kind in ("must", "must_not") and text and not banned_words.search(text):
             found.append((kind, text))
     return found[: s.num_new_criteria]
 
 
 def judge_messages(
-    prompt: str, samples: list[Sample], criteria: list[Criterion], s: LoopSettings, fmt: str
+    prompt: str,
+    samples: list[Sample],
+    criteria: list[Criterion],
+    s: LoopSettings,
+    fmt: str,
+    mode: str = "design",
 ) -> list[Message]:
     """Build one judge request: the prompt, each sample under its id, then the property list."""
-    parts: list[dict[str, object]] = [{"type": "text", "text": render("judge_head", prompt=prompt)}]
+    suffix = "decision_" if mode == "decision" else ""
+    head = render(f"{suffix}judge_head", prompt=prompt)
+    parts: list[dict[str, object]] = [{"type": "text", "text": head}]
     for sample in samples:
         parts.append({"type": "text", "text": f"\n{sample.id}:"})
         parts.extend(sample_parts(sample, fmt, s.sample_view))
-    parts.append({"type": "text", "text": render("judge_list", criteria=criteria)})
+    parts.append({"type": "text", "text": render(f"{suffix}judge_list", criteria=criteria)})
     return [{"role": "user", "content": parts}]
 
 
@@ -254,6 +390,7 @@ async def judge(
     criteria: list[Criterion],
     s: LoopSettings,
     output_format: str,
+    mode: str = "design",
 ) -> dict[str, dict[str, bool | None]]:
     """
     Asks whether each sample has each property, in one true/false call
@@ -267,6 +404,7 @@ async def judge(
         criteria: The properties to answer, one boolean key each.
         s: The model and sample view.
         output_format: svg or text, as recorded on the run.
+        mode: design or decision, which picks the judge's wording.
 
     Returns:
         Criterion id to sample id to whether the property is present, None for a missed key.
@@ -286,7 +424,7 @@ async def judge(
         "required": [sample.id for sample in samples],
         "additionalProperties": False,
     }
-    messages = judge_messages(prompt, samples, criteria, s, output_format)
+    messages = judge_messages(prompt, samples, criteria, s, output_format, mode)
     parsed = await ask_json(chat, messages, schema, "judge", s)
     cells: dict[str, dict[str, bool | None]] = {c.id: {} for c in criteria}
     for sample in samples:

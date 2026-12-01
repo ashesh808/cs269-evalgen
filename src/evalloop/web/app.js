@@ -34,18 +34,27 @@ const verdictKey = (s) => (s.verdict === null || s.verdict === undefined ? null 
 const verdictLabel = (s) => VERDICTS.find((v) => v.key === verdictKey(s))?.label || '';
 const svgUrl = (text) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
 
-let S = { run: null, busy: false, settings: [], past: [] };
+let S = { mode: 'design', run: null, busy: false, settings: [], past: [] };
+let stateLoaded = false;
+let modeChanging = false;
+let modeEpoch = 0;
+let pendingActions = 0;
 let index = 0;
 let gradingRound = null;
 let gradeKey = null;
 let leaving = false;
 let pollTimer = null;
 const rendering = new Set();
+const promptDrafts = new Map();
+const decisionMode = () => S.mode === 'decision';
 
 // ---------- Server ----------
 
 async function api(path, body, method) {
   const options = { method: method || (body === undefined ? 'GET' : 'POST'), headers: {} };
+  if (stateLoaded && !['GET', 'HEAD'].includes(options.method)) {
+    options.headers['X-EvalLoop-Mode'] = S.mode;
+  }
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
@@ -55,31 +64,59 @@ async function api(path, body, method) {
     const data = await response.json().catch(() => ({}));
     if (response.ok) return data;
     if (response.status !== 409 || !data.retry || attempt === 5) {
-      throw new Error(data.detail || `${response.status} ${response.statusText}`);
+      const error = new Error(data.detail || `${response.status} ${response.statusText}`);
+      error.modeChanged = data.mode_changed;
+      throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, 100 * (attempt + 1) + Math.random() * 200));
   }
 }
 
 async function act(path, body, method) {
+  if (modeChanging) return false;
+  beginAction();
   try {
     apply(await api(path, body, method));
     return true;
   } catch (error) {
     toast(error.message, true);
+    if (error.modeChanged) poll();
     return false;
+  } finally {
+    endAction();
   }
 }
 
+function beginAction() {
+  pendingActions++;
+  renderMode();
+}
+
+function endAction() {
+  pendingActions--;
+  renderMode();
+}
+
 function apply(state) {
-  const changedRun = state.run?.created_at !== S.run?.created_at;
+  const mode = state.mode || 'design';
+  const changedMode = mode !== S.mode;
+  const changedRun = changedMode || state.run?.created_at !== S.run?.created_at;
+  if (changedMode) {
+    document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
+    closeMenu();
+    const prompt = $('prompt');
+    promptDrafts.set(S.mode, prompt.value);
+    prompt.value = promptDrafts.get(mode) ?? state.run?.prompt ?? '';
+    prompt.grow();
+  }
   if (changedRun || state.run?.round !== S.run?.round) {
     gradingRound = null;
     gradeKey = null;
     leaving = false;
   }
   if (changedRun) rendering.clear();
-  S = state;
+  stateLoaded = true;
+  S = { ...state, mode };
   render();
   rasterizeMissing();
   clearTimeout(pollTimer);
@@ -88,10 +125,31 @@ function apply(state) {
 }
 
 async function poll() {
+  const epoch = modeEpoch;
   try {
-    apply(await api('/api/state'));
+    const state = await api('/api/state');
+    if (epoch === modeEpoch && !modeChanging) apply(state);
   } catch (error) {
-    pollTimer = setTimeout(poll, 2000);
+    if (epoch === modeEpoch && !modeChanging) pollTimer = setTimeout(poll, 2000);
+  }
+}
+
+async function switchMode(mode) {
+  if (mode === S.mode || S.busy || modeChanging || pendingActions) return;
+  modeChanging = true;
+  modeEpoch++;
+  clearTimeout(pollTimer);
+  renderBar();
+  let refresh = false;
+  try {
+    apply(await api('/api/mode', { mode }));
+  } catch (error) {
+    toast(error.message, true);
+    refresh = true;
+  } finally {
+    modeChanging = false;
+    renderBar();
+    if (refresh) poll();
   }
 }
 
@@ -139,14 +197,14 @@ async function rasterize(text, size = 384) {
 
 function rasterizeMissing() {
   const run = S.run;
-  if (!run || run.output_format !== 'svg') return;
+  if (decisionMode() || !run || run.output_format !== 'svg') return;
   run.samples.filter((s) => !s.error && s.text && !s.has_render).forEach(async (s) => {
     const key = `${run.created_at}:${s.id}`;
     if (rendering.has(key)) return;
     rendering.add(key);
     try {
       const data = await rasterize(s.text);
-      if (S.run?.created_at !== run.created_at) return;
+      if (decisionMode() || modeChanging || S.run?.created_at !== run.created_at) return;
       await api('/api/render', { sample_id: s.id, data, run_created_at: run.created_at });
       if (S.run?.created_at !== run.created_at) return;
       const sample = S.run.samples.find((current) => current.id === s.id);
@@ -163,6 +221,9 @@ function rasterizeMissing() {
 
 function setupBar() {
   ['run', 'restart', 'stop', 'table', 'settings', 'export'].forEach((id) => { $(id).innerHTML = icon(id); });
+  document.querySelectorAll('[data-mode]').forEach((button) => {
+    button.addEventListener('click', () => switchMode(button.dataset.mode));
+  });
   document.querySelectorAll('[data-close]').forEach((b) => {
     if (!b.textContent.trim()) b.innerHTML = icon('close');
     b.addEventListener('click', () => b.closest('dialog').close());
@@ -206,11 +267,30 @@ function canRun() {
   return ['stopped', 'error', 'converged'].includes(current.phase);
 }
 
+function renderMode() {
+  const locked = !stateLoaded || S.busy || modeChanging || pendingActions > 0;
+  document.querySelectorAll('[data-mode]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === S.mode));
+    button.disabled = locked;
+    button.title = S.busy ? 'Stop or finish the current round to switch modes' : '';
+  });
+}
+
 function renderBar() {
-  $('run').disabled = !canRun();
-  $('stop').disabled = !S.busy;
-  $('restart').disabled = !S.run;
-  $('export').disabled = !S.run;
+  const decision = decisionMode();
+  const unavailable = !stateLoaded || modeChanging;
+  renderMode();
+  $('mode-subtitle').textContent = decision ? 'Learn your preferences from hypothetical decisions' : 'Judge drafts until your criteria settle';
+  $('prompt').placeholder = decision ? 'Describe decisions you want to delegate, then press run' : 'Describe what to draw, then press run';
+  $('prompt').setAttribute('aria-label', decision ? 'Decision domain' : 'Design prompt');
+  $('prompt').readOnly = modeChanging;
+  $('view').inert = modeChanging;
+  $('run').disabled = unavailable || !canRun();
+  $('stop').disabled = unavailable || !S.busy;
+  $('restart').disabled = unavailable || !S.run;
+  $('export').disabled = unavailable || !S.run;
+  $('settings').disabled = unavailable;
+  $('table').disabled = unavailable;
   const current = S.run;
   $('run').title = current && current.prompt === promptText() && current.phase === 'converged'
     ? 'Run one more round' : current && current.prompt === promptText() ? 'Resume (Ctrl+Enter)' : 'Run (Ctrl+Enter)';
@@ -231,7 +311,10 @@ function renderStatus() {
   if (!run) { el.innerHTML = ''; return; }
   const live = run.criteria.filter((c) => c.status === 'active');
   const fine = live.filter((c) => c.level === 'fine').length;
-  const parts = [`<span>Run <b>#${run.number}</b>, round <b>${run.round}</b></span>`, `<span><b>${live.length - fine}</b> coarse, <b>${fine}</b> fine criteria</span>`];
+  const summary = decisionMode()
+    ? `<span><b>${live.length}</b> active decision criteria</span>`
+    : `<span><b>${live.length - fine}</b> coarse, <b>${fine}</b> fine criteria</span>`;
+  const parts = [`<span>Run <b>#${run.number}</b>, round <b>${run.round}</b></span>`, summary];
   const p = run.progress || {};
   if (p.label) {
     const share = p.total ? (100 * p.done) / p.total : 0;
@@ -240,7 +323,7 @@ function renderStatus() {
     const drafted = currentDrafted();
     parts.push(`<span><b>${drafted.filter((s) => s.verdict !== null).length}</b> of ${drafted.length} graded</span>`);
   }
-  if (run.round > 1 || run.criteria.length) {
+  if (!decisionMode() && (run.round > 1 || run.criteria.length)) {
     const r = setting('stable_rounds');
     parts.push(
       `<span title="Hard nos no coarse criterion explains"><b>${run.unexplained.length}</b> hard nos open</span>`,
@@ -263,6 +346,18 @@ function currentDrafted() {
 }
 
 function sampleView(sample, cls = '') {
+  if (decisionMode()) {
+    return `<div class="decision-card ${cls}">
+      <section class="decision-situation">
+        <h3>Situation</h3>
+        <p>${esc(sample.situation)}</p>
+      </section>
+      <section class="decision-proposal">
+        <h3>Proposed decision</h3>
+        <p>${esc(sample.decision)}</p>
+      </section>
+    </div>`;
+  }
   if (S.run.output_format === 'svg') {
     return `<div class="tile ${cls}"><img src="${svgUrl(sample.text)}" alt="Draft ${esc(sample.id)}" draggable="false"></div>`;
   }
@@ -282,6 +377,18 @@ function render() {
 }
 
 function renderIntro() {
+  if (decisionMode()) {
+    $('view').innerHTML = `
+      <section class="screen intro">
+        <p>Describe the kinds of decisions you want to delegate, such as resolving calendar conflicts and choosing which meetings to attend.</p>
+        <ol>
+          <li>Review a hypothetical situation and the agent's proposed decision.</li>
+          <li>Rate how strongly you agree or disagree with each decision.</li>
+          <li>Review the criteria learned from your ratings. Later rounds explore trade-offs and exceptions.</li>
+        </ol>
+      </section>`;
+    return;
+  }
   $('view').innerHTML = `
     <section class="screen intro">
       <p>Write a prompt and press run. Each round drafts a batch of outputs, and you only accept or reject them.</p>
@@ -295,7 +402,10 @@ function renderIntro() {
 }
 
 function renderDrafting() {
-  const run = S.run;
+  if (decisionMode()) {
+    $('view').innerHTML = `<section class="screen box working"><div class="spinner"></div><span class="box-title">Generating hypothetical decisions</span></section>`;
+    return;
+  }
   const tiles = currentDrafted().map((s) => sampleView(s));
   while (tiles.length < setting('num_samples')) tiles.push('<div class="slot pending"></div>');
   $('view').innerHTML = `<section class="screen"><div class="grid">${tiles.join('')}</div></section>`;
@@ -310,6 +420,7 @@ function renderGrade() {
   }
   index = Math.min(index, drafted.length - 1);
   const sample = drafted[index];
+  const decision = decisionMode();
   const pending = run.phase === 'drafting' ? Math.max(0, setting('num_samples') - drafted.length) : 0;
   const done = run.phase === 'grading' && drafted.every((s) => s.verdict !== null);
   // Polling re-renders while drafts stream in, so skip when nothing on the card changed
@@ -318,20 +429,20 @@ function renderGrade() {
   gradeKey = key;
   const dots = drafted.map((s, i) => {
     const cls = s.verdict === true ? ' yes' : s.verdict === false ? ' no' : '';
-    return `<button class="dot${cls}${s.hard ? ' hard' : ''}${i === index ? ' current' : ''}" data-i="${i}" aria-label="Draft ${i + 1}"></button>`;
+    return `<button class="dot${cls}${s.hard ? ' hard' : ''}${i === index ? ' current' : ''}" data-i="${i}" aria-label="${decision ? 'Scenario' : 'Draft'} ${i + 1}" ${i === index ? 'aria-current="true"' : ''}></button>`;
   }).join('') + '<span class="dot pending"></span>'.repeat(pending);
-  const waiting = pending && drafted.every((s) => s.verdict !== null) ? `<span class="muted small">${pending} still drafting</span>` : '';
-  const stamp = sample.verdict === null ? '' : `<span class="stamp ${sample.verdict ? 'yes' : 'no'}${sample.hard ? ' hard' : ''}">${verdictLabel(sample)}</span>`;
+  const waiting = pending && drafted.every((s) => s.verdict !== null) ? `<span class="muted small">${pending} still ${decision ? 'generating' : 'drafting'}</span>` : '';
+  const stamp = decision || sample.verdict === null ? '' : `<span class="stamp ${sample.verdict ? 'yes' : 'no'}${sample.hard ? ' hard' : ''}">${verdictLabel(sample)}</span>`;
   const pin = `<button class="pin-toggle${sample.pinned ? ' on' : ''}" id="pin" title="${sample.pinned ? 'Pinned: its verdict never expires. Click to unpin' : 'Pin: keep its verdict for the whole run'}" ${sample.verdict === null ? 'disabled' : ''}>${icon('pin')}</button>`;
   const now = verdictKey(sample);
-  const verdictButton = (v) => `<button class="btn verdict ${v.key}${v.key === now ? ' active' : ''}" data-grade="${v.key}">${v.label} <span class="kbd">${v.keys}</span></button>`;
+  const verdictButton = (v) => `<button class="btn verdict ${v.key}${v.key === now ? ' active' : ''}" data-grade="${v.key}" aria-pressed="${v.key === now}">${v.label} <span class="kbd" aria-hidden="true">${v.keys}</span></button>`;
   const buttons = VERDICTS.map(verdictButton).join('');
   const side = `
-    <button class="side-btn back" id="prev" title="Back to the previous draft (Backspace)" aria-label="Back" ${index === 0 ? 'disabled' : ''}>${icon('back')}</button>
+    <button class="side-btn back" id="prev" title="Back to the previous ${decision ? 'scenario' : 'draft'} (Backspace)" aria-label="Back" ${index === 0 ? 'disabled' : ''}>${icon('back')}</button>
     <button class="side-btn done" id="done" title="Done: end the run" aria-label="Done, end the run">${icon('flag')}</button>`;
 
   $('view').innerHTML = `
-    <section class="screen grade">
+    <section class="screen grade${decision ? ' decision-grade' : ''}">
       <div class="grade-top">
         <div class="grade-meta"><span>Round <b>${run.round}</b></span><span>${index + 1} / ${drafted.length}</span></div>
         <div class="dots">${dots}</div>
@@ -341,7 +452,8 @@ function renderGrade() {
         ${stamp}
         ${pin}
       </div>
-      <div class="grade-actions"><span></span><div class="choice six">${buttons}</div><div class="side">${side}</div></div>
+      ${decision ? '<p id="decision-grade-label" class="muted small">How much do you agree with this decision?</p>' : ''}
+      <div class="grade-actions"><span></span><div class="choice six" ${decision ? 'role="group" aria-labelledby="decision-grade-label"' : ''}>${buttons}</div><div class="side">${side}</div></div>
       <div class="grade-foot">
         ${done ? `<button class="btn primary" id="submit">Update criteria <span class="kbd">&#9166;</span></button>` : waiting}
       </div>
@@ -380,7 +492,7 @@ async function togglePin(sample) {
 }
 
 async function choose(accepted, hard = false) {
-  if (leaving || !S.run || !['drafting', 'grading'].includes(S.run.phase)) return;
+  if (modeChanging || leaving || !S.run || !['drafting', 'grading'].includes(S.run.phase)) return;
   const { created_at, round } = S.run;
   const drafted = currentDrafted();
   const sample = drafted[index];
@@ -392,14 +504,17 @@ async function choose(accepted, hard = false) {
     index = next !== -1 ? next : wrap !== -1 ? wrap : index;
     render();
   });
+  beginAction();
   try {
     const state = await api('/api/grade', { sample_id: sample.id, verdict: accepted, hard });
     if (S.run?.created_at !== created_at || S.run.round !== round) return;
-    S = state;
+    S = { ...state, mode: state.mode || S.mode };
     if (!leaving) render();
   } catch (error) {
     toast(error.message, true);
     poll();
+  } finally {
+    endAction();
   }
 }
 
@@ -440,7 +555,8 @@ function renderUpdating() {
 
 function renderStopped() {
   const run = S.run;
-  const what = run.resume_phase === 'updating' ? 'updating criteria' : run.resume_phase === 'drafting' ? 'drafting' : 'grading';
+  const generation = decisionMode() ? 'generating decisions' : 'drafting';
+  const what = run.resume_phase === 'updating' ? 'updating criteria' : run.resume_phase === 'drafting' ? generation : 'grading';
   const banner = run.phase === 'error'
     ? `<div class="banner error">${esc((run.error || 'Something failed').replace(/\.+$/, ''))}. Press run to retry.</div>`
     : `<div class="banner">Stopped while ${what}. Press run to resume.</div>`;
@@ -453,7 +569,9 @@ function latest(c) {
 }
 
 function kindLabel(c) {
-  return `${c.level === 'fine' ? 'Fine' : 'Coarse'} ${c.kind === 'must' ? 'must' : 'must not'}`;
+  const kind = c.kind === 'must' ? 'must' : 'must not';
+  if (decisionMode()) return c.kind === 'must' ? 'Must' : 'Must not';
+  return `${c.level === 'fine' ? 'Fine' : 'Coarse'} ${kind}`;
 }
 
 function counts(c) {
@@ -474,6 +592,7 @@ function criterionRows(criteria) {
 }
 
 function renderResult() {
+  if (decisionMode()) return renderDecisionResult();
   const run = S.run;
   const active = run.criteria.filter((c) => c.status === 'active').sort((a, b) => (a.added_round || 0) - (b.added_round || 0));
   const capped = run.events.some((e) => e.kind === 'max_rounds' && e.round === run.round);
@@ -510,6 +629,76 @@ function renderResult() {
   $('done')?.addEventListener('click', openEnd);
 }
 
+let decisionPolicy = null;
+
+function decisionResultKey() {
+  const run = S.run;
+  if (decisionMode() && ['ended', 'converged'].includes(run?.phase)) {
+    return `${run.created_at}:${run.round}:${run.phase}`;
+  }
+  return null;
+}
+
+async function loadDecisionPolicy(key) {
+  const policy = { key, text: null, error: false };
+  decisionPolicy = policy;
+  try {
+    const response = await fetch('/api/decision-policy', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Policy unavailable');
+    policy.text = await response.text();
+  } catch {
+    policy.error = true;
+  }
+  if (decisionPolicy === policy && decisionResultKey() === key) renderDecisionResult();
+}
+
+function renderDecisionResult() {
+  const run = S.run;
+  const key = decisionResultKey();
+  if (decisionPolicy?.key !== key) loadDecisionPolicy(key);
+  const { text, error } = decisionPolicy;
+  const ended = run.phase === 'ended';
+  const capped = run.events.some((e) => e.kind === 'max_rounds' && e.round === run.round);
+  const title = ended ? 'Run completed' : capped ? 'Round limit reached' : 'Decision criteria converged';
+  const note = ended && run.ending?.note ? `<p class="muted small">${esc(run.ending.note)}</p>` : '';
+  const policy = text !== null
+    ? `<pre id="policy-text" class="decision-policy-text" tabindex="0" role="region" aria-label="Decision Policy">${esc(text)}</pre>`
+    : `<p class="muted small" role="status">${error ? 'Could not load the decision policy.' : 'Loading the decision policy…'}</p>`;
+  const retry = error ? '<button class="btn ghost" id="retry-policy">Retry</button>' : '';
+  $('view').innerHTML = `
+    <section class="screen box decision-result">
+      <div class="result-head">
+        <div><h3>Decision Policy</h3><p class="muted small">${title}</p>${note}</div>
+        <div class="score"><div class="score-num">${run.round}</div><div class="score-label">${run.round === 1 ? 'round' : 'rounds'}</div></div>
+      </div>
+      ${policy}
+      <div class="decision-policy-actions">
+        ${ended ? '' : '<button class="btn ghost" id="done">Done, end the run</button>'}
+        ${retry}
+        <button class="btn" id="copy-policy" ${text === null ? 'disabled' : ''}>Copy Decision Policy</button>
+        <a class="btn primary" href="/api/decision-policy?download=true" download>${icon('export')}Export Decision Policy</a>
+      </div>
+    </section>`;
+  $('done')?.addEventListener('click', openEnd);
+  $('retry-policy')?.addEventListener('click', () => { loadDecisionPolicy(key); renderDecisionResult(); });
+  $('copy-policy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Decision policy copied');
+    } catch {
+      const preview = $('policy-text');
+      const selection = window.getSelection();
+      if (!preview || !selection) return toast('Could not copy the decision policy', true);
+      const range = document.createRange();
+      range.selectNodeContents(preview);
+      preview.focus();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      toast('Clipboard unavailable. The policy text is selected.', true);
+    }
+  });
+}
+
 // ---------- Criteria table ----------
 
 function setting(name) {
@@ -534,7 +723,10 @@ function openTable() {
   if (tableView === 'samples') {
     renderSamplesView(run, body);
   } else if (!run || !run.criteria.length) {
-    body.innerHTML = '<p class="empty">No criteria yet. They appear after the first round is graded.</p>';
+    const detail = run && (run.round > 1 || ['ended', 'converged'].includes(run.phase))
+      ? 'Criteria appear when the loop finds a rule supported by your ratings.'
+      : 'Criteria can appear after the first round is graded.';
+    body.innerHTML = `<p class="empty">No criteria yet. ${detail}</p>`;
   } else {
     const order = { active: 0, pending: 1, removed: 2, dropped: 3 };
     const criteria = [...run.criteria].sort((a, b) => order[a.status] - order[b.status] || a.proposed_round - b.proposed_round);
@@ -573,7 +765,7 @@ function openTable() {
         <thead><tr><th class="sticky">Kind</th><th>Criterion</th><th>Status</th><th>Life</th><th>Window</th>${head}</tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <p class="muted small" style="margin-top:0.75rem">&#10003; follows, &#10007; breaks, &middot; not judged, ? judge failed. Sample borders show your verdict. Click a sample to change its verdict, and its pin to keep that verdict for the whole run. A hard no must be explained by a coarse criterion, a no by a fine one; no criterion may break a hard or pinned yes, and the drafter sees those as examples. Changes count from the next update. Window counts are from the last update.</p>`;
+      <p class="muted small" style="margin-top:0.75rem">&#10003; follows, &#10007; breaks, &middot; not judged, ? judge failed. Sample borders show your verdict. Click a sample to change its verdict, and its pin to keep that verdict for the whole run. ${decisionMode() ? 'Both No and Hard no count as disagreement with the proposed decision.' : 'A hard no must be explained by a coarse criterion, a no by a fine one; no criterion may break a hard or pinned yes, and the drafter sees those as examples.'} Changes count from the next update. Window counts are from the last update.</p>`;
   }
   body.querySelectorAll('th.flip').forEach((th) => th.addEventListener('click', (e) => { e.stopPropagation(); verdictMenu(th); }));
   body.querySelectorAll('[data-pin]').forEach((b) => b.addEventListener('click', async (e) => {
@@ -602,7 +794,8 @@ function renderSamplesView(run, body) {
     const tiles = own.map((s) => {
       const key = verdictKey(s) || 'none';
       const inside = s.pinned || s.round >= oldest;
-      const face = run.output_format === 'svg' ? `<img src="${svgUrl(s.text)}" alt="">` : `<span class="snippet">${esc(s.text.slice(0, 160))}</span>`;
+      const snippet = (decisionMode() ? s.decision : s.text) || '';
+      const face = run.output_format === 'svg' ? `<img src="${svgUrl(s.text)}" alt="">` : `<span class="snippet">${esc(snippet.slice(0, 160))}</span>`;
       const title = `${s.id}, round ${s.round}, ${verdictLabel(s).toLowerCase() || 'not graded'}${s.pinned ? ', pinned' : ''}${s.probe ? `, probe of ${s.probe}` : ''}${open ? ', click to change' : ''}`;
       const pinBox = `<button type="button" class="pin-check tile-pin${s.pinned ? ' on' : ''}" data-pin="${esc(s.id)}" title="${s.pinned ? 'Pinned, click to unpin' : 'Pin: keep this verdict for the whole run'}" ${open && s.verdict !== null ? '' : 'disabled'}>${icon('pin')}</button>`;
       return `<div class="evo-tile v-${key}${inside ? '' : ' stale'}${open && s.verdict !== null ? ' flip' : ''}" ${open && s.verdict !== null ? `data-pick data-sample="${esc(s.id)}"` : ''} title="${esc(title)}">${face}${pinBox}</div>`;
@@ -651,7 +844,13 @@ document.addEventListener('click', closeMenu);
 // ---------- End run ----------
 
 function openEnd() {
-  if (!S.run || S.run.phase === 'ended') return;
+  if (modeChanging || !S.run || S.run.phase === 'ended') return;
+  const decision = decisionMode();
+  $('end-title').textContent = decision ? 'Finish this Decision Loop?' : 'What made you stop?';
+  $('decision-end-help').hidden = !decision;
+  $('end-dialog').querySelectorAll('.end-choice').forEach((el) => { el.hidden = decision; });
+  $('end-dialog').querySelector('.end-note').textContent = decision ? 'Session note (optional)' : 'Why did you stop?';
+  $('end-note').placeholder = decision ? 'Add a note to the run record' : 'Converged: what is left to fix. Not converging: what to aim for instead.';
   $('end-status').textContent = '';
   $('end-submit').disabled = false;
   syncEnd();
@@ -660,7 +859,7 @@ function openEnd() {
 }
 
 function syncEnd() {
-  const outcome = new FormData($('end-form')).get('outcome');
+  const outcome = decisionMode() ? 'converged' : new FormData($('end-form')).get('outcome');
   $('end-submit').textContent = outcome === 'diverged' ? `End and start run #${S.run.number + 1}` : 'End run';
 }
 
@@ -668,10 +867,11 @@ function setupEnd() {
   $('end-form').addEventListener('change', syncEnd);
   $('end-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const outcome = new FormData($('end-form')).get('outcome');
+    const decision = decisionMode();
+    const outcome = decision ? 'converged' : new FormData($('end-form')).get('outcome');
     const note = $('end-note').value;
     $('end-submit').disabled = true;
-    $('end-status').textContent = note.trim() ? 'Turning your note into criteria...' : 'Ending...';
+    $('end-status').textContent = !decision && note.trim() ? 'Turning your note into criteria...' : 'Ending...';
     if (await act('/api/end', { outcome, note })) {
       $('end-dialog').close();
       $('end-note').value = '';
@@ -686,6 +886,17 @@ function setupEnd() {
 // ---------- Settings ----------
 
 let models = null;
+const DESIGN_ONLY_SETTINGS = new Set(['output_format', 'sample_view', 'filter_extra', 'probe', 'fine_window', 'yes_window', 'fine_support']);
+const DECISION_SETTING_COPY = {
+  draft_temperature: { label: 'Scenario temperature', help: 'Default sampling temperature for scenario generation.' },
+  judge_temperature: { label: 'Criteria temperature', help: 'Default sampling temperature for criteria inference and evaluation.' },
+  draft_max_tokens: { label: 'Max output tokens', help: 'Token limit for the model when generating scenarios.' },
+  num_samples: { help: 'Proposed decisions to grade each round.' },
+  coarse_window: { label: 'Evidence window', help: 'How many previous rounds of ratings still count toward criteria.' },
+  coarse_support: { label: 'Minimum disagreements', help: 'No or Hard no ratings a new criterion must explain.' },
+  min_positives: { label: 'Minimum agreements', help: 'Yes or Hard yes ratings needed before adding criteria.' },
+  stable_rounds: { label: 'Stable rounds', help: 'Rounds without a change needed for the criteria to settle.' },
+};
 
 // Every provider's models, fetched once per page and offered as a searchable list
 async function loadModels() {
@@ -701,9 +912,10 @@ async function loadModels() {
 function modelInput(row, name, value) {
   const failed = (models || []).some((m) => m.error);
   const note = failed ? '<small class="error-text">Could not list the provider\'s models</small>' : '';
+  const menuId = `${name}-menu`;
   return `<div class="combo">
-    <input id="${name}" name="${row.name}" type="text" role="combobox" aria-expanded="false" aria-controls="model-menu" aria-autocomplete="list" autocomplete="off" spellcheck="false" value="${esc(value)}" placeholder="${esc(row.default)}">
-    <ul class="combo-menu" id="model-menu" role="listbox" hidden></ul>
+    <input id="${name}" name="${row.name}" type="text" role="combobox" aria-expanded="false" aria-controls="${menuId}" aria-autocomplete="list" autocomplete="off" spellcheck="false" value="${esc(value)}" placeholder="${esc(row.default)}">
+    <ul class="combo-menu" id="${menuId}" role="listbox" aria-label="Available models" hidden></ul>
   </div>${note}`;
 }
 
@@ -711,13 +923,18 @@ const COMBO_LIMIT = 200;
 
 // A searchable model list: every word typed must appear in the id, and focus alone lists everything
 function setupModelCombo(input) {
-  const menu = $('model-menu');
+  const menu = $(input.getAttribute('aria-controls'));
   const ids = (models || []).filter((m) => m.id);
   let shown = [];
   let active = -1;
   let typed = false;
 
-  const close = () => { menu.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; };
+  const close = () => {
+    menu.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    active = -1;
+  };
   const pick = (id) => {
     input.value = id;
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -726,9 +943,18 @@ function setupModelCombo(input) {
   };
   const highlight = (i) => {
     active = i;
-    menu.querySelectorAll('li[data-id]').forEach((li, j) => li.classList.toggle('active', j === i));
-    const li = menu.querySelectorAll('li[data-id]')[i];
-    if (li) li.scrollIntoView({ block: 'nearest' });
+    const rows = menu.querySelectorAll('[role="option"]');
+    rows.forEach((li, j) => {
+      li.classList.toggle('active', j === i);
+      li.setAttribute('aria-selected', String(j === i));
+    });
+    const li = rows[i];
+    if (li) {
+      input.setAttribute('aria-activedescendant', li.id);
+      li.scrollIntoView({ block: 'nearest' });
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   };
   const open = () => {
     const words = typed ? input.value.toLowerCase().split(/\s+/).filter(Boolean) : [];
@@ -736,10 +962,10 @@ function setupModelCombo(input) {
     shown = ids.filter((m) => words.every((w) => m.id.toLowerCase().includes(w)));
     // Before any typing, the model in use leads the list
     if (!typed) shown.sort((a, b) => (b.id === current) - (a.id === current));
-    const rows = shown.slice(0, COMBO_LIMIT).map((m) => {
+    const rows = shown.slice(0, COMBO_LIMIT).map((m, i) => {
       const tag = m.image === false ? '<span class="combo-tag">text only</span>' : '';
       const mark = m.id === current ? ' current' : '';
-      return `<li role="option" data-id="${esc(m.id)}" class="${mark}"><span class="combo-id">${esc(m.id)}</span>${tag}</li>`;
+      return `<li id="${menu.id}-${i}" role="option" data-id="${esc(m.id)}" class="${mark}"><span class="combo-id">${esc(m.id)}</span>${tag}</li>`;
     });
     const more = shown.length > COMBO_LIMIT ? `<li class="combo-more">${shown.length - COMBO_LIMIT} more, type to narrow</li>` : '';
     const empty = ids.length ? 'No model matches' : 'The provider listed no models';
@@ -779,7 +1005,7 @@ function setupModelCombo(input) {
 function fieldInput(row) {
   const name = `f-${row.name}`;
   const value = row.value ?? '';
-  if (row.name === 'model') return modelInput(row, name, value);
+  if (row.name === 'model' || (row.decision_role && row.name.endsWith('_model'))) return modelInput(row, name, value);
   if (row.type === 'bool' || row.options.length) {
     const options = row.type === 'bool' ? ['true', 'false'] : row.options;
     const opts = options.map((o) => `<option value="${o}" ${String(value) === o ? 'selected' : ''}>${o}</option>`).join('');
@@ -792,10 +1018,24 @@ function fieldInput(row) {
 }
 
 async function openSettings() {
+  const epoch = modeEpoch;
+  const mode = S.mode;
   await loadModels();
+  if (modeChanging || epoch !== modeEpoch || mode !== S.mode) return;
+  const decision = decisionMode();
+  const visible = S.settings.filter((row) => decision ? !DESIGN_ONLY_SETTINGS.has(row.name) : !row.decision_role);
   const groups = {};
-  S.settings.forEach((row) => { (groups[row.group] = groups[row.group] || []).push(row); });
-  $('settings-body').innerHTML = Object.entries(groups).map(([group, rows]) => `
+  visible.forEach((row) => {
+    const group = decision && row.group === 'Model' ? 'Shared model defaults' : row.group;
+    const field = decision ? { ...row, ...DECISION_SETTING_COPY[row.name] } : row;
+    (groups[group] = groups[group] || []).push(field);
+  });
+  const sections = Object.entries(groups);
+  if (decision) {
+    const modelGroup = (rows) => rows[0].group === 'Model' || Boolean(rows[0].decision_role);
+    sections.sort((a, b) => Number(modelGroup(b[1])) - Number(modelGroup(a[1])));
+  }
+  $('settings-body').innerHTML = sections.map(([group, rows]) => `
     <div class="settings-group">
       <h4>${esc(group)}</h4>
       ${rows.map((row) => `
@@ -808,8 +1048,7 @@ async function openSettings() {
   $('settings-body').querySelectorAll('input, select').forEach((el) => el.addEventListener('input', () => {
     el.closest('.field').classList.toggle('set', el.value !== '');
   }));
-  const model = $('settings-body').querySelector('[role="combobox"]');
-  if (model) setupModelCombo(model);
+  $('settings-body').querySelectorAll('[role="combobox"]').forEach(setupModelCombo);
   $('settings-dialog').showModal();
 }
 
@@ -831,9 +1070,10 @@ function setupSettings() {
 // ---------- Keys ----------
 
 document.addEventListener('keydown', (e) => {
-  if (!S.run || !['drafting', 'grading'].includes(S.run.phase) || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.matches('textarea, input, select'))) return;
+  if (modeChanging || !S.run || !['drafting', 'grading'].includes(S.run.phase) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.matches('textarea, input, select, [data-mode]'))) return;
   const key = e.key.toLowerCase();
+  if (key === 'enter' && e.target instanceof HTMLButtonElement) return;
   if (key === 'arrowright' || key === 'y') { e.preventDefault(); choose(true, e.shiftKey); }
   else if (key === 'arrowleft' || key === 'n') { e.preventDefault(); choose(false, e.shiftKey); }
   else if (['1', '2', '3', '4'].includes(key)) { e.preventDefault(); const v = VERDICTS[Number(key) - 1]; choose(v.verdict, v.hard); }

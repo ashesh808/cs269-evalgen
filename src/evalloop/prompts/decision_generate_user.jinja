@@ -1,0 +1,41 @@
+The person wants to delegate this domain to an agent:
+
+<domain>
+{{ prompt }}
+</domain>
+
+Write scenario {{ position }} of {{ total }} for this round.
+{% if decision_kind -%}
+The agent's decision here should be: {{ decision_kind }}.
+{% endif -%}
+Explore this aspect: {{ aspect }}.
+Make it differ in setting, stakes and the facts involved from the other scenarios of this domain, including the ones below.
+{%- if criteria %}
+
+Criteria inferred so far. They are hypotheses, not rules: build scenarios that test their edges, their exceptions and cases where they may be wrong, and do not make the decision follow them just because they exist:
+{% for criterion in criteria -%}
+- {{ criterion.label }}
+{% endfor -%}
+{% endif %}
+{%- if agreed %}
+
+Recent decisions the person agreed with:
+{% for item in agreed %}
+<agreed rating="{{ item.rating }}">
+{{ item.text }}
+</agreed>
+{% endfor -%}
+{% endif %}
+{%- if disagreed %}
+
+Recent decisions the person disagreed with:
+{% for item in disagreed %}
+<disagreed rating="{{ item.rating }}">
+{{ item.text }}
+</disagreed>
+{% endfor -%}
+{% endif %}
+{%- if agreed or disagreed %}
+
+Do not repeat these. Vary one thing at a time around the preferences they leave unclear, such as a similar situation with a different decision, or the same decision where a fact changes.
+{%- endif %}

@@ -11,11 +11,15 @@
 <body>
   <header class="hero">
     <h1><img class="logo" src="logo.svg" alt="">EvalLoop</h1>
-    <h2>Judge drafts until your criteria settle</h2>
+    <h2 id="mode-subtitle">Judge drafts until your criteria settle</h2>
+    <div class="mode-switch" role="group" aria-label="Loop mode">
+      <button type="button" data-mode="design" aria-pressed="true" disabled>Design Loop</button>
+      <button type="button" data-mode="decision" aria-pressed="false" disabled>Decision Loop</button>
+    </div>
   </header>
 
   <div class="bar" id="bar">
-    <textarea id="prompt" rows="1" spellcheck="true" placeholder="Describe what to draw, then press run"></textarea>
+    <textarea id="prompt" rows="1" spellcheck="true" aria-label="Design prompt" placeholder="Describe what to draw, then press run"></textarea>
     <div class="bar-actions">
       <button class="icon-btn run" id="run" title="Run or resume (Ctrl+Enter)" aria-label="Run"></button>
       <button class="icon-btn restart" id="restart" title="Restart" aria-label="Restart"></button>
@@ -61,10 +65,11 @@
   <dialog id="end-dialog" class="dialog">
     <form method="dialog" id="end-form">
       <div class="dialog-head">
-        <span class="box-title">What made you stop?</span>
+        <span class="box-title" id="end-title">What made you stop?</span>
         <button class="icon-btn" data-close type="button" title="Close" aria-label="Close"></button>
       </div>
       <div class="dialog-body end-body">
+        <p class="muted small" id="decision-end-help" hidden>Your decision policy uses criteria learned from rounds you’ve submitted.</p>
         <label class="end-choice converged">
           <input type="radio" name="outcome" value="converged" checked>
           <span><b>Converged</b><small>It is where I want it, only nitpicks are left. The run ends here, and your note becomes its last criteria.</small></span>
