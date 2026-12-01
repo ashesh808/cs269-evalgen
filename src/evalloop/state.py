@@ -72,6 +72,7 @@ class Run:
     next_sample: int = 0
     next_criterion: int = 0
     created_at: float = field(default_factory=time.time)
+    criteria_only: bool = False
 
     def round_samples(self, round_: int | None = None) -> list[Sample]:
         """

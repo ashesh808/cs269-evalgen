@@ -19,6 +19,8 @@ from evalloop.scoring import converged, is_duplicate, tally, worth_judging
 from evalloop.state import BUSY, Criterion, Run, Sample, from_dict
 from evalloop.steps import DraftError, draft, judge, propose
 
+MAX_PROPOSAL_SAMPLES = 16
+
 
 class LoopError(RuntimeError):
     """An action does not fit the run's current phase"""
@@ -223,6 +225,17 @@ class Controller:
         run.log("graded", accepted=sum(1 for s in drafted if s.verdict), total=len(drafted))
         self._spawn("updating")
 
+    def retry_criteria(self) -> None:
+        """Build criteria from earlier rounds while preserving the current drafts and grades."""
+        run = self._require()
+        if run.phase != "grading" or self.busy or run.criteria:
+            raise LoopError("Criteria can only be retried during grading with an empty table")
+        if not any(s.round < run.round and s.usable for s in run.samples):
+            raise LoopError("Grade and submit a round before retrying criteria")
+        run.criteria_only = True
+        run.log("criteria_retry")
+        self._spawn("updating")
+
     def set_render(self, sample_id: str, data_url: str) -> None:
         """
         Stores the browser's PNG render of an SVG sample for the proposer and judge
@@ -332,7 +345,14 @@ class Controller:
         """Propose criteria, judge the table, then add, drop and remove by score."""
         run = self._require()
         settings = self.run_settings
-        graded = [s for s in run.round_samples() if s.usable]
+        evidence_round = run.round - int(run.criteria_only)
+        evidence = [s for s in run.samples if s.round <= evidence_round]
+        eligible = [s for s in evidence if worth_judging(s, evidence_round, settings)]
+        graded = [s for s in eligible if s.round == evidence_round]
+        remaining = MAX_PROPOSAL_SAMPLES - len(graded)
+        if not run.criteria and remaining > 0:
+            earlier = [s for s in eligible if s.round < evidence_round]
+            graded = earlier[-remaining:] + graded
 
         self._progress("Proposing criteria", 0, 1)
         self.save()
@@ -347,13 +367,13 @@ class Controller:
                 Criterion(id=run.new_criterion_id(), kind=kind, text=text, proposed_round=run.round)
             )
 
-        cells = await self._judge_all(run, candidates, settings)
+        cells = await self._judge_all(run, candidates, settings, eligible)
 
         for criterion_id, column in cells.items():
             run.cells.setdefault(criterion_id, {}).update(column)
         scores: dict[str, float] = {}
         for criterion in run.active():
-            result = tally(criterion.id, run.samples, run.cells, run.round, settings)
+            result = tally(criterion.id, evidence, run.cells, evidence_round, settings)
             criterion.scores.append({"round": run.round, **result.to_dict()})
             scores[criterion.id] = result.score
             if result.score < settings.remove_threshold:
@@ -361,7 +381,7 @@ class Controller:
                 criterion.removed_round = run.round
                 run.log("removed", criterion=criterion.id, text=criterion.label, **result.to_dict())
         for criterion in candidates:
-            result = tally(criterion.id, run.samples, run.cells, run.round, settings)
+            result = tally(criterion.id, evidence, run.cells, evidence_round, settings)
             criterion.scores.append({"round": run.round, **result.to_dict()})
             if result.score >= settings.add_threshold:
                 criterion.added_round = run.round
@@ -373,6 +393,11 @@ class Controller:
             run.criteria.append(criterion)
 
         run.progress = {}
+        if run.criteria_only:
+            run.criteria_only = False
+            run.phase = "grading"
+            self.save()
+            return
         if converged(run, scores, settings):
             run.phase = "converged"
             run.log("converged")
@@ -388,7 +413,7 @@ class Controller:
         await self._draft()
 
     async def _judge_all(
-        self, run: Run, candidates: list[Criterion], settings: LoopSettings
+        self, run: Run, candidates: list[Criterion], settings: LoopSettings, samples: list[Sample]
     ) -> dict[str, dict[str, bool | None]]:
         """
         Fills the table cells this round needs, without writing them to the run
@@ -397,9 +422,7 @@ class Controller:
         """
         active = run.active()
         jobs: list[tuple[Sample, list[Criterion]]] = []
-        for sample in run.samples:
-            if not worth_judging(sample, run.round, settings):
-                continue
+        for sample in samples:
             needed = list(candidates)
             if sample.round == run.round:
                 needed += [c for c in active if sample.id not in run.cells.get(c.id, {})]

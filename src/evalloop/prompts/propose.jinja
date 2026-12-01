@@ -4,13 +4,22 @@ A person gave a model this prompt:
 {{ prompt }}
 </prompt>
 
-They judged each output below as accepted or rejected, without saying why.
-Propose at most {{ limit }} new criteria that explain these judgments.
-- A "must" criterion is a property the accepted outputs have and the rejected ones lack.
-- A "must_not" criterion is a property of the rejected outputs that the accepted ones avoid.
+They judged the outputs below without saying why. There are {{ accepted }} accepted and {{ rejected }} rejected outputs.
+Propose at most {{ limit }} new criteria grounded in the prompt and these verdicts.
+- A "must" criterion is a property a satisfactory output should have.
+- A "must_not" criterion is a property a satisfactory output should avoid.
+{%- if accepted and rejected %}
+- Prefer traits found more often in accepted outputs or faults found more often in rejected outputs. A useful criterion can explain some of the verdicts.
+- For similar outputs, consider an explicit prompt requirement that can be checked in the drafts. The scores will determine whether it helps explain the verdicts.
+{%- elif accepted %}
+- Use explicit prompt requirements visible in the accepted outputs. A requirement can be a useful criterion even if every draft was accepted and meets it.
+{%- else %}
+- Look for explicit prompt requirements the rejected outputs repeatedly miss, or explicit restrictions they repeatedly break. State the requirement or restriction as a checkable criterion.
+{%- endif %}
+- Keep inferred preferences tied to actual evidence. Agreement on a verdict alone gives no evidence for extra stylistic preferences.
 - Each criterion names one property that can be checked by looking at a single output on its own.
 - Write the property alone, such as "a circular outline" or "more than three colors", without a must or must not prefix.
-- Never compare outputs, never refer to an output by its number, and avoid vague words such as good, clean or appealing.
+- Write each criterion without comparisons or output numbers. Use observable descriptions in place of vague words such as good, clean or appealing.
 {%- if current %}
 
 These criteria are already in use, so do not repeat or rephrase them:
@@ -26,5 +35,6 @@ These were tried and dropped, so do not propose them again:
 {% endfor -%}
 {% endif %}
 
-Propose fewer criteria, or none, rather than one the judgments do not support.
+Reply with a JSON object containing a "criteria" array, with "kind" and "text" on each entry.
+Use an empty "criteria" array if the prompt and verdicts support no new checkable criterion.
 The outputs follow.

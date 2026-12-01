@@ -7,6 +7,8 @@ Each judge request puts the sample before the criteria so later rounds reuse the
 
 import json
 import re
+from collections.abc import Callable
+from typing import TypedDict, cast
 
 from evalloop.config import LoopSettings
 from evalloop.llm import Chat, LLMError, Message
@@ -24,6 +26,11 @@ SHORT_TOKENS = 2048
 
 class DraftError(RuntimeError):
     """The drafter's reply held no usable output"""
+
+
+class _ProposedCriterion(TypedDict):
+    kind: Kind
+    text: str
 
 
 def extract(reply: str, output_format: str) -> str:
@@ -109,6 +116,8 @@ async def ask_json(
     schema: dict[str, object],
     role: str,
     s: LoopSettings,
+    *,
+    validate: Callable[[dict[str, object]], bool] | None = None,
 ) -> dict[str, object]:
     """
     Asks for a reply following a JSON schema and parses it, retrying malformed replies
@@ -119,12 +128,13 @@ async def ask_json(
         schema: The JSON schema the reply must follow.
         role: What the call is for, for the log.
         s: The model and judge temperature.
+        validate: Additional reply requirements for a stage that needs them.
 
     Returns:
         The parsed object.
 
     Raises:
-        LLMError: The server failed, or no reply parsed as a JSON object.
+        LLMError: The server failed, or no reply contained the required JSON.
     """
     for _ in range(PARSE_RETRIES + 1):
         reply = await chat.chat(
@@ -141,9 +151,24 @@ async def ask_json(
             parsed = json.loads(reply)
         except json.JSONDecodeError:
             continue
-        if isinstance(parsed, dict):
+        if isinstance(parsed, dict) and (validate is None or validate(parsed)):
             return parsed
+    if validate is not None:
+        count = PARSE_RETRIES + 1
+        raise LLMError(f"{role} reply did not match the required JSON format after {count} tries")
     raise LLMError(f"{role} reply was not a JSON object after {PARSE_RETRIES + 1} tries")
+
+
+def _valid_proposals(reply: dict[str, object]) -> bool:
+    """A deliberate empty list is valid. An absent or malformed list needs a retry."""
+    entries = reply.get("criteria")
+    return isinstance(entries, list) and all(
+        isinstance(entry, dict)
+        and entry.get("kind") in ("must", "must_not")
+        and isinstance(text := entry.get("text"), str)
+        and text.strip()
+        for entry in entries
+    )
 
 
 async def propose(
@@ -171,10 +196,19 @@ async def propose(
     Raises:
         LLMError: The server failed or the reply never parsed.
     """
+    if not samples:
+        return []
     current = [c for c in criteria if c.status == "active"]
     retired = [c for c in criteria if c.status != "active"]
+    accepted = sum(sample.verdict is True for sample in samples)
     head = render(
-        "propose", prompt=prompt, limit=s.num_new_criteria, current=current, retired=retired
+        "propose",
+        prompt=prompt,
+        limit=s.num_new_criteria,
+        current=current,
+        retired=retired,
+        accepted=accepted,
+        rejected=len(samples) - accepted,
     )
     parts: list[dict[str, object]] = [{"type": "text", "text": head}]
     for index, sample in enumerate(samples, start=1):
@@ -198,15 +232,11 @@ async def propose(
         "required": ["criteria"],
         "additionalProperties": False,
     }
-    parsed = await ask_json(chat, [{"role": "user", "content": parts}], schema, "propose", s)
-    found: list[tuple[Kind, str]] = []
-    for entry in parsed.get("criteria", []) or []:  # type: ignore[union-attr]
-        if not isinstance(entry, dict):
-            continue
-        kind, text = entry.get("kind"), str(entry.get("text", "")).strip()
-        if kind in ("must", "must_not") and text:
-            found.append((kind, text))
-    return found[: s.num_new_criteria]
+    parsed = await ask_json(
+        chat, [{"role": "user", "content": parts}], schema, "propose", s, validate=_valid_proposals
+    )
+    entries = cast("list[_ProposedCriterion]", parsed["criteria"])
+    return [(entry["kind"], entry["text"].strip()) for entry in entries[: s.num_new_criteria]]
 
 
 def judge_messages(

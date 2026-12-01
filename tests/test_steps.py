@@ -67,3 +67,50 @@ def test_propose_caps_count_and_shows_verdicts() -> None:
     assert found == [("must", "thing 0"), ("must", "thing 1")]
     messages: list[Message] = chat.calls[0][1]
     assert any("ACCEPTED" in str(p.get("text")) for p in messages[0]["content"])
+
+
+@pytest.mark.parametrize(
+    ("verdicts", "guidance"),
+    [
+        ([True, True], "Use explicit prompt requirements visible in the accepted outputs"),
+        (
+            [False, False],
+            "Look for explicit prompt requirements the rejected outputs repeatedly miss",
+        ),
+        ([True, False], "For similar outputs, consider an explicit prompt requirement"),
+    ],
+)
+def test_propose_uses_prompt_requirements_when_verdicts_give_little_contrast(
+    verdicts: list[bool], guidance: str
+) -> None:
+    chat = FakeChat(lambda role, messages, schema: '{"criteria":[]}')
+    samples = [
+        Sample(id=f"s{i}", round=1, text=RED, verdict=value) for i, value in enumerate(verdicts)
+    ]
+    found = asyncio.run(propose(chat, "Draw a red circle", samples, [], LoopSettings(), "svg"))
+    assert found == []
+    assert len(chat.calls) == 1
+    head = chat.calls[0][1][0]["content"][0]["text"]
+    assert f"{sum(verdicts)} accepted and {len(verdicts) - sum(verdicts)} rejected" in head
+    assert guidance in head
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [{}, {"criteria": 1}, {"criteria": None}, {"criteria": [{"kind": "must", "text": None}]}],
+)
+def test_propose_retries_wrong_json_shape(invalid: dict[str, object]) -> None:
+    replies = iter([invalid, {"criteria": [{"kind": "must", "text": " a red circle "}]}])
+    chat = FakeChat(lambda role, messages, schema: json.dumps(next(replies)))
+    sample = Sample(id="s1", round=1, text=RED, verdict=True)
+    result = asyncio.run(propose(chat, "Draw a red circle", [sample], [], LoopSettings(), "svg"))
+    assert result == [("must", "a red circle")]
+    assert len(chat.calls) == 2
+
+
+def test_propose_rejects_persistently_malformed_criteria() -> None:
+    chat = FakeChat(lambda role, messages, schema: '{"criteria":[{"kind":"must","text":" "}]}')
+    sample = Sample(id="s1", round=1, text=RED, verdict=True)
+    with pytest.raises(LLMError, match="propose reply did not match the required JSON format"):
+        asyncio.run(propose(chat, "Draw a red circle", [sample], [], LoopSettings(), "svg"))
+    assert len(chat.calls) == 3

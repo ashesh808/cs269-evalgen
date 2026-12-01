@@ -277,6 +277,7 @@ button, textarea, input, select { font: inherit; color: inherit; }
 .mini.no { border-color: var(--red); }
 .round-tag { font-size: 0.65rem; color: var(--overlay1); display: block; text-align: center; }
 .empty { color: var(--subtext0); text-align: center; padding: 2rem 0; }
+.criteria-empty { display: grid; justify-items: center; gap: 0.75rem; }
 
 .settings-group { margin-bottom: 1.25rem; }
 .settings-group h4 { color: var(--subtext1); font-size: 0.85rem; font-weight: 700; margin-bottom: 0.5rem; text-transform: uppercase; letter-spacing: 0.04em; }

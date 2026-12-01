@@ -29,6 +29,7 @@ let index = 0;
 let gradingRound = null;
 let leaving = false;
 let submitting = false;
+let retryingCriteria = false;
 let pollTimer = null;
 const rendering = new Map();
 
@@ -51,20 +52,26 @@ async function api(path, body, method) {
   }
 }
 
-async function act(path, body, method) {
+async function act(path, body, method, onError = (message) => toast(message, true)) {
   try {
     apply(await api(path, body, method));
     return true;
   } catch (error) {
-    toast(error.message, true);
+    onError(error.message);
     return false;
   }
 }
 
 function apply(state) {
-  if (state.run?.created_at !== S.run?.created_at) gradingRound = null;
+  const previous = S.run;
+  const changedRun = state.run?.created_at !== previous?.created_at;
+  const changedTable = changedRun || state.run?.phase !== previous?.phase
+    || state.run?.round !== previous?.round || state.run?.criteria.length !== previous?.criteria.length
+    || state.busy !== S.busy;
+  if (changedRun) gradingRound = null;
   S = state;
   render();
+  if (changedTable && $('table-dialog').open) renderTable();
   rasterizeMissing();
   clearTimeout(pollTimer);
   const phase = S.run && S.run.phase;
@@ -457,11 +464,45 @@ function setting(name) {
   return row ? (row.value ?? row.default) : null;
 }
 
-function openTable() {
+async function retryCriteria() {
+  if (retryingCriteria) return;
+  retryingCriteria = true;
+  renderTable();
+  let errorMessage = '';
+  try {
+    await act('/api/criteria/retry', {}, 'POST', (message) => { errorMessage = message; });
+  } finally {
+    retryingCriteria = false;
+    if ($('table-dialog').open) {
+      renderTable();
+      if (errorMessage) $('criteria-empty-message')?.replaceChildren(errorMessage);
+    } else if (errorMessage) {
+      toast(errorMessage, true);
+    }
+  }
+}
+
+function renderTable() {
   const run = S.run;
   const body = $('table-body');
   if (!run || !run.criteria.length) {
-    body.innerHTML = '<p class="empty">No criteria yet. They appear after the first round is graded.</p>';
+    const earlierGrades = run?.samples.some((s) => s.usable && s.round < run.round);
+    const submitted = earlierGrades || run?.events.some((e) => e.kind === 'graded');
+    const canRetry = earlierGrades && run.phase === 'grading' && !S.busy && !retryingCriteria;
+    let message = 'Grade the drafts, then select Update criteria.';
+    if (retryingCriteria || run?.phase === 'updating') {
+      message = 'Updating criteria from your grades…';
+    } else if (run?.phase === 'error' && run.resume_phase === 'updating') {
+      message = 'The criteria update failed. Close this table and select Run to retry.';
+    } else if (submitted) {
+      message = 'The submitted grades didn’t yield any criteria.';
+    }
+    body.innerHTML = `
+      <div class="empty criteria-empty">
+        <p id="criteria-empty-message" role="status">${message}</p>
+        ${canRetry ? '<button class="btn ghost" type="button" id="retry-criteria">Retry from earlier grades</button>' : ''}
+      </div>`;
+    $('retry-criteria')?.addEventListener('click', retryCriteria);
   } else {
     const order = { active: 0, removed: 1, dropped: 2 };
     const criteria = [...run.criteria].sort((a, b) => order[a.status] - order[b.status] || (b.score || 0) - (a.score || 0));
@@ -496,6 +537,10 @@ function openTable() {
       <p class="muted small" style="margin-top:0.75rem">&#10003; follows, &#10007; violates, &middot; not judged, ? judge failed. Sample borders show your verdict.</p>`;
   }
   $('table-title').textContent = run ? `Criteria table, round ${run.round}` : 'Criteria table';
+}
+
+function openTable() {
+  renderTable();
   $('table-dialog').showModal();
 }
 

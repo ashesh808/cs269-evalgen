@@ -141,6 +141,11 @@ def create_app(
         session.controller.submit()
         return state(session.controller)
 
+    @app.post("/api/criteria/retry")
+    async def retry_criteria(session: Session) -> dict[str, object]:
+        session.controller.retry_criteria()
+        return state(session.controller)
+
     @app.post("/api/render")
     async def render(body: RenderBody, session: Session) -> dict[str, bool]:
         controller = session.controller

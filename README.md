@@ -34,6 +34,8 @@ The top bar holds the prompt, then run, restart and stop, then the criteria tabl
 Run also resumes a stopped or failed phase, and after convergence it runs one more round.
 Editing the prompt and pressing run starts a new run.
 Criteria are kept out of the grading view so the list cannot steer the verdicts; the table button shows them on demand.
+If the table is empty in a later round, **Retry from earlier grades** uses submitted grades
+to look for criteria while keeping the current drafts and verdicts.
 The run and settings are saved to `data/run.json` after every change, so a server restart resumes where it stopped.
 
 ## The algorithm

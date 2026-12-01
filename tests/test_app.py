@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from evalloop.app import create_app
 from evalloop.loop import Controller
-from tests.conftest import FakeChat
+from tests.conftest import FakeChat, color_world, text_of
 
 
 def wait(client: TestClient, phase: str) -> dict:
@@ -78,6 +78,52 @@ def test_restart_clears_the_run(
         wait(client, "grading")
         assert client.post("/api/restart").json()["run"] is None
         assert client.get("/api/export").status_code == 409
+
+
+def test_retry_builds_criteria_from_earlier_grades_in_the_same_round(
+    make_controller: Callable[..., tuple[Controller, FakeChat]],
+) -> None:
+    def no_proposals(role: str, messages: list, schema: dict | None) -> str:
+        if role == "propose":
+            return '{"criteria":[]}'
+        return color_world(role, messages, schema)
+
+    controller, chat = make_controller(no_proposals)
+    with TestClient(create_app(controller)) as client:
+        assert client.post("/api/run", json={"prompt": "draw a square"}).is_success
+        run = wait(client, "grading")["run"]
+        assert client.post("/api/criteria/retry").status_code == 409
+        for round_ in (1, 2):
+            for sample in run["samples"]:
+                if sample["round"] == round_:
+                    assert client.post(
+                        "/api/grade",
+                        json={
+                            "sample_id": sample["id"],
+                            "verdict": 'fill="red"' not in sample["text"],
+                        },
+                    ).is_success
+            assert client.post("/api/submit").is_success
+            run = wait(client, "grading")["run"]
+        assert run["round"] == 3 and not run["criteria"]
+
+        current_id = run["samples"][-1]["id"]
+        assert client.post("/api/grade", json={"sample_id": current_id, "verdict": True}).is_success
+        before = wait(client, "grading")["run"]
+        chat.calls.clear()
+        chat.respond = color_world
+        assert client.post("/api/criteria/retry").is_success
+        recovered = wait(client, "grading")["run"]
+
+        assert recovered["round"] == 3
+        assert recovered["samples"] == before["samples"]
+        assert [(c["text"], c["status"]) for c in recovered["criteria"]] == [("red fill", "active")]
+        assert set(recovered["cells"]["c1"]) == {
+            s["id"] for s in before["samples"] if s["round"] in (1, 2)
+        }
+        [proposal] = [messages for role, messages in chat.calls if role == "propose"]
+        assert text_of(proposal).count("Output ") == 8
+        assert all(role != "draft" for role, _ in chat.calls)
 
 
 def test_render_rejects_upload_for_an_old_run(
