@@ -4,6 +4,11 @@
   "fluid": true,
   "installCommand": "",
   "regions": ["sfo1"],
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
   "functions": {
     "app.py": {
       "maxDuration": 300,

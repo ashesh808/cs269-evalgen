@@ -1,25 +1,44 @@
 """
-Drives a run round by round: draft, wait for verdicts, then propose, judge, add and remove criteria
+Drives a run round by round: draft, take verdicts, then remove, propose, judge and add criteria
 
 Background work runs as one asyncio task, so stop cancels it and run resumes the interrupted phase
-An update commits only after every judge call returns, so a stopped update leaves no half state
+Judge verdicts are cached per cell as they arrive, so a resumed update only judges what is missing
 """
 
 import asyncio
 import json
 import os
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
 from evalloop.config import LoopSettings, Value, coerce, resolve
 from evalloop.llm import CallHistory, Chat, LLMError
-from evalloop.scoring import converged, is_duplicate, tally, worth_judging
-from evalloop.state import BUSY, Criterion, Run, Sample, from_dict
-from evalloop.steps import DraftError, draft, judge, propose
+from evalloop.logic import (
+    explains,
+    follows,
+    is_duplicate,
+    necessary,
+    unexplained,
+    violations,
+)
+from evalloop.render import render_png
+from evalloop.state import BUSY, Criterion, Level, Run, Sample, from_dict
+from evalloop.steps import DraftError, draft, judge, note_criteria, propose
 
-MAX_PROPOSAL_SAMPLES = 16
+# The proposer sees every accepted sample in the window, as one it misses invites a broken proposal
+PROPOSE_POSITIVES = 16
+PROPOSE_REJECTED = 8
+
+LEVELS: tuple[Level, ...] = ("coarse", "fine")
+
+# Batches drafted to fill a round before the drafts breaking the fewest criteria are shown anyway
+FILTER_TRIES = 3
+
+# The newest hard or pinned yeses shown to the drafter, each costs its whole source in the prompt
+MAX_EXAMPLES = 3
 
 
 class LoopError(RuntimeError):
@@ -37,13 +56,17 @@ class Controller:
         base: LoopSettings,
         run_file: Path | None,
         calls: CallHistory | None = None,
+        *,
+        renderer: Callable[[str], Awaitable[str | None]] = render_png,
     ) -> None:
         self.chat = chat
         self.calls = calls
         self.base = base
         self.run_file = run_file
+        self.renderer = renderer
         self.overrides: dict[str, Value] = {}
         self.run: Run | None = None
+        self.past: list[dict[str, object]] = []
         self.task: asyncio.Task[None] | None = None
         self._load()
 
@@ -54,9 +77,9 @@ class Controller:
 
     @property
     def run_settings(self) -> LoopSettings:
-        """The effective settings with the current run's output format preserved."""
+        """Effective settings with the current run's output format fixed."""
         settings = self.settings
-        if self.run is None:
+        if self.run is None or settings.output_format == self.run.output_format:
             return settings
         return replace(settings, output_format=self.run.output_format)
 
@@ -77,14 +100,13 @@ class Controller:
                 self.overrides[name] = coerce(name, value)
             except KeyError, ValueError:
                 continue
+        self.past = list(saved.get("past", []))
         if saved.get("run"):
             run = from_dict(saved["run"])
             if run.phase in BUSY:
                 run.resume_phase = run.phase
                 run.phase = "stopped"
                 run.progress = {}
-            if run.resume_phase == "drafting":
-                self._discard_pending_drafts(run)
             self.run = run
 
     def save(self) -> None:
@@ -92,10 +114,18 @@ class Controller:
         if self.run_file is None:
             return
         self.run_file.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"settings": self.overrides, "run": self.run.to_dict() if self.run else None}
+        payload = {
+            "settings": self.overrides,
+            "run": self.run.to_dict() if self.run else None,
+            "past": self.past,
+        }
         temp = self.run_file.with_suffix(".tmp")
         temp.write_text(json.dumps(payload))
         os.replace(temp, self.run_file)
+
+    async def _checkpoint(self) -> None:
+        """Save progress from a background phase."""
+        self.save()
 
     # ---------- Settings ----------
 
@@ -140,6 +170,7 @@ class Controller:
             raise LoopError("Stop the current work first")
         if self.calls is not None:
             self.calls.clear()
+        self.past = []
         run = Run(prompt=prompt.strip(), output_format=self.settings.output_format)
         self.run = run
         run.log("start", prompt=run.prompt, settings=self._snapshot())
@@ -167,6 +198,8 @@ class Controller:
             run.phase = run.resume_phase or "grading"
             run.resume_phase = None
             self.save()
+        elif run.phase == "ended":
+            raise LoopError("This run has ended; restart, or change the prompt, to begin again")
         else:
             raise LoopError(f"Nothing to resume while {run.phase}")
 
@@ -184,30 +217,82 @@ class Controller:
             self.task = None
 
     async def restart(self) -> None:
-        """Stop any work and discard the run, keeping the settings."""
+        """Stop any work and discard the run and the runs before it, keeping the settings."""
         await self.stop()
         self.run = None
+        self.past = []
         if self.calls is not None:
             self.calls.clear()
         self.save()
 
-    def grade(self, sample_id: str, verdict: bool | None) -> None:
+    def grade(self, sample_id: str, verdict: bool | None, hard: bool = False) -> None:
         """
-        Records or clears the human verdict on a sample of the current round
+        Records the human verdict on a shown sample, or changes an earlier one
+
+        This round's samples take verdicts while drafting or grading; an earlier sample still in
+        the coarse window, or pinned, can be changed at any time outside an update
+
+        Args:
+            sample_id: The sample.
+            verdict: Yes, no, or None to clear a verdict of this round.
+            hard: Whether it is a hard yes or hard no.
 
         Raises:
-            LoopError: The run is not waiting for verdicts, or the sample is not gradeable.
+            LoopError: The sample is not shown, out of reach, or an update is running.
             KeyError: No sample has that id.
         """
         run = self._require()
-        if run.phase != "grading":
-            raise LoopError("Verdicts are only taken while grading")
-        sample = run.sample(sample_id)
-        if sample.round != run.round or sample.error is not None:
-            raise LoopError("Only this round's drafted samples can be graded")
+        sample = self._reachable(sample_id)
+        current = sample.round == run.round and run.phase in ("drafting", "grading")
+        if not current and verdict is None:
+            raise LoopError("An earlier verdict can be changed but not cleared")
+        if sample.verdict is not None and (verdict, hard) != (sample.verdict, sample.hard):
+            run.log("regraded", sample=sample.id, verdict=verdict, hard=hard)
         sample.verdict = verdict
+        sample.hard = hard and verdict is not None
         sample.graded_at = None if verdict is None else time.time()
         self.save()
+
+    def pin(self, sample_id: str, pinned: bool) -> None:
+        """
+        Pins a sample so its verdict never leaves the window, or unpins it
+
+        Raises:
+            LoopError: The sample is not shown, has no verdict, or an update is running.
+            KeyError: No sample has that id.
+        """
+        run = self._require()
+        sample = run.sample(sample_id)
+        if not sample.ready or run.phase in ("updating", "ended"):
+            raise LoopError("Only shown samples of a live run, outside an update, can be pinned")
+        if pinned and sample.verdict is None:
+            raise LoopError("Grade the sample before pinning it")
+        sample.pinned = pinned
+        run.log("pinned" if pinned else "unpinned", sample=sample.id)
+        self.save()
+
+    def _reachable(self, sample_id: str) -> Sample:
+        """
+        Finds a sample whose verdict may change now
+
+        Raises:
+            LoopError: The sample is not shown, out of the window, or an update is running.
+            KeyError: No sample has that id.
+        """
+        run = self._require()
+        sample = run.sample(sample_id)
+        if not sample.ready:
+            raise LoopError("Only shown samples can be graded")
+        if run.phase == "updating":
+            raise LoopError("Wait for the update to finish")
+        if run.phase == "ended":
+            raise LoopError("This run has ended")
+        if sample.round == run.round and run.phase not in ("drafting", "grading"):
+            raise LoopError("This round's verdicts are closed")
+        oldest = run.round - self.settings.coarse_window
+        if sample.round != run.round and sample.round < oldest and not sample.pinned:
+            raise LoopError("That sample is outside the window, so its verdict no longer counts")
+        return sample
 
     def submit(self) -> None:
         """
@@ -217,23 +302,12 @@ class Controller:
             LoopError: Not grading, or a drafted sample of this round has no verdict.
         """
         run = self._require()
-        if run.phase != "grading":
-            raise LoopError("Nothing to submit")
-        drafted = [s for s in run.round_samples() if s.error is None]
+        if run.phase != "grading" or self.busy:
+            raise LoopError("Nothing to submit yet")
+        drafted = [s for s in run.round_samples() if s.ready]
         if any(s.verdict is None for s in drafted):
             raise LoopError("Grade every sample first")
         run.log("graded", accepted=sum(1 for s in drafted if s.verdict), total=len(drafted))
-        self._spawn("updating")
-
-    def retry_criteria(self) -> None:
-        """Build criteria from earlier rounds while preserving the current drafts and grades."""
-        run = self._require()
-        if run.phase != "grading" or self.busy or run.criteria:
-            raise LoopError("Criteria can only be retried during grading with an empty table")
-        if not any(s.round < run.round and s.usable for s in run.samples):
-            raise LoopError("Grade and submit a round before retrying criteria")
-        run.criteria_only = True
-        run.log("criteria_retry")
         self._spawn("updating")
 
     def set_render(self, sample_id: str, data_url: str) -> None:
@@ -249,6 +323,87 @@ class Controller:
         self._require().sample(sample_id).render = data_url
         self.save()
 
+    async def end(self, outcome: str, note: str) -> None:
+        """
+        Ends the run by hand, the outer loop's only decision
+
+        converged keeps the run as the result, with the note turned into fine criteria for the
+        nitpicks left; diverged archives it and starts the next run on the same prompt, seeded
+        with the note turned into coarse criteria
+
+        Args:
+            outcome: converged or diverged.
+            note: Why the person ended the run, in their words, possibly empty.
+
+        Raises:
+            ValueError: The outcome is neither.
+            LoopError: There is no run, or it has already ended.
+            LLMError: Turning the note into criteria failed; the run is left as it was.
+        """
+        if outcome not in ("converged", "diverged"):
+            raise ValueError("outcome must be converged or diverged")
+        run = self._require()
+        if run.phase == "ended":
+            raise LoopError("This run has already ended")
+        note = note.strip()
+        proposals = []
+        if note:
+            proposals = await note_criteria(
+                self.chat, run.prompt, note, outcome, run.round, run.criteria, self.settings
+            )
+        if self.run is not run or run.phase == "ended":
+            raise LoopError("The run changed while processing its ending")
+        await self.stop()
+        level: Level = "fine" if outcome == "converged" else "coarse"
+        made = []
+        for kind, text in proposals:
+            if is_duplicate(kind, text, run.active() + made):
+                continue
+            made.append(
+                Criterion(
+                    id=run.new_criterion_id(),
+                    kind=kind,
+                    text=text,
+                    proposed_round=run.round,
+                    level=level,
+                    source="user",
+                    added_round=run.round,
+                )
+            )
+        run.criteria.extend(made)
+        run.phase = "ended"
+        run.resume_phase = None
+        run.progress = {}
+        run.ending = {"outcome": outcome, "note": note, "round": run.round, "time": time.time()}
+        run.log("ended", outcome=outcome, note=note, criteria=[c.label for c in made])
+        if outcome == "converged":
+            self.save()
+            return
+
+        self.past.append(run.to_dict(renders=False))
+        fresh = Run(prompt=run.prompt, output_format=run.output_format, number=run.number + 1)
+        for old in made:
+            fresh.criteria.append(
+                Criterion(
+                    id=fresh.new_criterion_id(),
+                    kind=old.kind,
+                    text=old.text,
+                    proposed_round=1,
+                    level="coarse",
+                    source="user",
+                    added_round=1,
+                )
+            )
+        fresh.log(
+            "start",
+            prompt=fresh.prompt,
+            after=run.number,
+            seeded=[c.label for c in fresh.criteria],
+            settings=self._snapshot(),
+        )
+        self.run = fresh
+        self._spawn("drafting")
+
     # ---------- Background phases ----------
 
     def _require(self) -> Run:
@@ -261,22 +416,13 @@ class Controller:
         settings = self.run_settings
         return {k: getattr(settings, k) for k in settings.__dataclass_fields__}
 
-    @staticmethod
-    def _discard_pending_drafts(run: Run) -> None:
-        """Drop unfinished slots while keeping completed and failed drafts."""
-        run.samples = [
-            s for s in run.samples if s.round != run.round or s.text or s.error is not None
-        ]
-
     def _stop_run(self, run: Run) -> None:
-        if run.phase not in BUSY:
-            return
-        if run.phase == "drafting":
-            self._discard_pending_drafts(run)
-        run.resume_phase = run.phase
-        run.phase = "stopped"
-        run.progress = {}
-        self.save()
+        """Persist the phase to retry even if its task had not started."""
+        if run.phase in BUSY:
+            run.resume_phase = run.phase
+            run.phase = "stopped"
+            run.progress = {}
+            self.save()
 
     def _spawn(self, phase: Literal["drafting", "updating"]) -> None:
         """Run one background phase, turning cancellation and failures into run state."""
@@ -300,6 +446,7 @@ class Controller:
         run.phase = phase
         run.resume_phase = None
         run.error = None
+        self.save()
         self.task = asyncio.create_task(wrapper())
 
     def _progress(self, label: str, done: int, total: int) -> None:
@@ -308,149 +455,340 @@ class Controller:
         since = run.progress.get("since") if same else time.time()
         run.progress = {"label": label, "done": done, "total": total, "since": since}
 
+    def _pick_probe(self, run: Run) -> Criterion | None:
+        """The active criterion tested least often, the oldest on a tie, or None."""
+        # A criterion the person stated is theirs, so it is never probed or removed
+        active = [c for c in run.active() if c.source == "loop"]
+        if not self.settings.probe or not active:
+            return None
+        return min(active, key=lambda c: (c.probes, c.added_round or 0))
+
     async def _draft(self) -> None:
-        """Fill the current round with num_samples drafts, keeping any already drafted."""
+        """
+        Fill the current round with num_samples drafts that follow every active criterion
+
+        Each batch is drafted with filter_extra spares and judged before anything is shown, and a
+        draft breaking a criterion is dropped unseen; must_not criteria never reach the drafter
+        """
         run = self._require()
         settings = self.run_settings
         run.phase = "drafting"
         run.resume_phase = None
-        run.samples = [
-            s for s in run.samples if s.round != run.round or (s.text and s.error is None)
-        ]
-        missing = settings.num_samples - len(run.round_samples())
-        criteria = run.active()
-        done = 0
-        self._progress("Drafting", 0, max(missing, 0))
-        self.save()
+        run.samples = [s for s in run.samples if not (s.round == run.round and s.error)]
+        active = run.active()
+        musts = [c for c in active if c.kind == "must"]
+        shown = [s for s in run.round_samples() if s.ready]
+        pending = [s for s in run.round_samples() if not s.ready and not s.filtered]
+        probed = any(s.probe for s in run.round_samples())
+        probe = None if probed else self._pick_probe(run)
+        self._progress("Drafting", len(shown), settings.num_samples)
+        await self._checkpoint()
+
+        best = [s for s in run.samples if s.strong][-MAX_EXAMPLES:]
+        examples = [s.text for s in best]
+        done = total = 0
 
         async def one(sample: Sample) -> None:
             nonlocal done
+            criteria = [c for c in musts if c.id != sample.probe]
             try:
-                sample.text = await draft(self.chat, run.prompt, criteria, settings)
+                if not sample.text:
+                    sample.text = await draft(self.chat, run.prompt, criteria, settings, examples)
             except (LLMError, DraftError) as error:
                 sample.error = str(error)
+            if sample.error is None and run.output_format == "svg" and sample.render is None:
+                sample.render = await self.renderer(sample.text)
             done += 1
-            self._progress("Drafting", done, missing)
-            self.save()
+            self._progress("Drafting", done, total)
+            await self._checkpoint()
 
-        slots = [run.new_sample() for _ in range(max(missing, 0))]
-        await asyncio.gather(*(one(sample) for sample in slots))
-        if not any(s.error is None for s in run.round_samples()):
+        for _ in range(FILTER_TRIES):
+            need = settings.num_samples - len(shown)
+            if need <= 0:
+                break
+            batch = pending or [
+                run.new_sample() for _ in range(need + (settings.filter_extra if active else 0))
+            ]
+            pending = []
+            if probe is not None:
+                batch[0].probe = probe.id
+                probe.probes += 1
+                run.log("probe", criterion=probe.id, text=probe.label, sample=batch[0].id)
+                probe = None
+            done, total = 0, len(batch)
+            self._progress("Drafting", done, total)
+            await self._checkpoint()
+            await asyncio.gather(*(one(sample) for sample in batch))
+            drafted = [s for s in batch if s.error is None]
+            await self._fill(drafted, active, "Checking drafts")
+            for sample in drafted:
+                sample.filtered = [
+                    c.id
+                    for c in active
+                    if c.id != sample.probe and follows(run.cells, c, sample) is False
+                ]
+                if not sample.filtered and len(shown) < settings.num_samples:
+                    sample.ready = True
+                    shown.append(sample)
+                elif not sample.filtered:
+                    sample.filtered = ["spare"]
+            self._progress("Drafting", len(shown), settings.num_samples)
+            await self._checkpoint()
+
+        short = settings.num_samples - len(shown)
+        if short > 0:
+            rest = [s for s in run.round_samples() if s.error is None and s.text and not s.ready]
+            rest = [s for s in rest if s.filtered != ["spare"]]
+            for sample in sorted(rest, key=lambda s: len(s.filtered))[:short]:
+                sample.ready = True
+                shown.append(sample)
+            run.log("unfiltered", count=min(short, len(rest)))
+        if not shown:
             raise LoopError("Every draft failed; check the model settings and press run")
+        run.log(
+            "drafted",
+            shown=len(shown),
+            dropped=sum(1 for s in run.round_samples() if s.filtered and s.filtered != ["spare"]),
+        )
         run.phase = "grading"
         run.progress = {}
-        self.save()
+        await self._checkpoint()
+
+    async def _renders(self, samples: list[Sample]) -> None:
+        """Render any SVG sample still missing a PNG; one that fails is shown as source."""
+        run = self._require()
+        if run.output_format != "svg" or self.settings.sample_view == "source":
+            return
+        missing = [s for s in samples if s.render is None and s.error is None and s.text]
+        renders = await asyncio.gather(*(self.renderer(s.text) for s in missing))
+        for sample, png in zip(missing, renders, strict=True):
+            sample.render = png
+
+    async def _fill(
+        self, samples: list[Sample], criteria: list[Criterion], label: str, progress: bool = True
+    ) -> None:
+        """
+        Judges every missing cell between the samples and criteria, judge_chunk samples per call
+
+        Raises:
+            LLMError: A judge call failed; cells already judged stay cached.
+        """
+        run = self._require()
+        settings = self.settings
+
+        def missing(sample: Sample) -> list[Criterion]:
+            return [c for c in criteria if run.cells.get(c.id, {}).get(sample.id) is None]
+
+        todo = [s for s in samples if missing(s)]
+        if not todo:
+            return
+        await self._renders(todo)
+        size = settings.judge_chunk
+        chunks = [todo[i : i + size] for i in range(0, len(todo), size)]
+        done = 0
+        if progress:
+            self._progress(label, 0, len(chunks))
+            await self._checkpoint()
+
+        async def one(chunk: list[Sample]) -> None:
+            nonlocal done
+            needed = [c for c in criteria if any(c in missing(s) for s in chunk)]
+            cells = await judge(self.chat, run.prompt, chunk, needed, settings, run.output_format)
+            for criterion_id, column in cells.items():
+                run.cells.setdefault(criterion_id, {}).update(column)
+            done += 1
+            if progress:
+                self._progress(label, done, len(chunks))
+            await self._checkpoint()
+
+        results = await asyncio.gather(*(one(chunk) for chunk in chunks), return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
 
     async def _update(self) -> None:
-        """Propose criteria, judge the table, then add, drop and remove by score."""
+        """
+        Runs the update once per level: remove broken criteria, then propose for and admit
+        criteria that explain the rejections the level's criteria still miss
+        """
         run = self._require()
         settings = self.run_settings
-        evidence_round = run.round - int(run.criteria_only)
-        evidence = [s for s in run.samples if s.round <= evidence_round]
-        eligible = [s for s in evidence if worth_judging(s, evidence_round, settings)]
-        graded = [s for s in eligible if s.round == evidence_round]
-        remaining = MAX_PROPOSAL_SAMPLES - len(graded)
-        if not run.criteria and remaining > 0:
-            earlier = [s for s in eligible if s.round < evidence_round]
-            graded = earlier[-remaining:] + graded
+        run.phase = "updating"
+        run.resume_phase = None
+        evidence = {
+            level: run.evidence(
+                level, settings.coarse_window, settings.fine_window, settings.yes_window
+            )
+            for level in LEVELS
+        }
+        seen = {s.id: s for pos, neg in evidence.values() for s in pos + neg}
+        await self._fill(list(seen.values()), run.active(), "Judging the window")
 
-        self._progress("Proposing criteria", 0, 1)
-        self.save()
-        proposals = await propose(
-            self.chat, run.prompt, graded, run.criteria, settings, run.output_format
-        )
-        candidates: list[Criterion] = []
-        for kind, text in proposals:
-            if is_duplicate(kind, text, run.criteria + candidates):
-                continue
-            candidates.append(
-                Criterion(id=run.new_criterion_id(), kind=kind, text=text, proposed_round=run.round)
+        changed: dict[Level, bool] = {}
+        targets: dict[Level, list[Sample]] = {}
+        for level in LEVELS:
+            positives, negatives = evidence[level]
+            self._remove(run, level, positives)
+            # A hard no is the coarse level's to explain, so fine criteria never count for it
+            scope = run.active("coarse") if level == "coarse" else run.active()
+            targets[level] = unexplained(run.cells, scope, negatives)
+            if targets[level] and len(positives) >= settings.min_positives:
+                await self._admit(run, level, positives, targets[level])
+            # Resuming this update may start with its coarse changes already persisted.
+            changed[level] = any(
+                criterion.level == level
+                and criterion.source == "loop"
+                and run.round in (criterion.added_round, criterion.removed_round)
+                for criterion in run.criteria
             )
 
-        cells = await self._judge_all(run, candidates, settings, eligible)
-
-        for criterion_id, column in cells.items():
-            run.cells.setdefault(criterion_id, {}).update(column)
-        scores: dict[str, float] = {}
-        for criterion in run.active():
-            result = tally(criterion.id, evidence, run.cells, evidence_round, settings)
-            criterion.scores.append({"round": run.round, **result.to_dict()})
-            scores[criterion.id] = result.score
-            if result.score < settings.remove_threshold:
-                criterion.status = "removed"
-                criterion.removed_round = run.round
-                run.log("removed", criterion=criterion.id, text=criterion.label, **result.to_dict())
-        for criterion in candidates:
-            result = tally(criterion.id, evidence, run.cells, evidence_round, settings)
-            criterion.scores.append({"round": run.round, **result.to_dict()})
-            if result.score >= settings.add_threshold:
-                criterion.added_round = run.round
-                scores[criterion.id] = result.score
-                run.log("added", criterion=criterion.id, text=criterion.label, **result.to_dict())
-            else:
-                criterion.status = "dropped"
-                run.log("dropped", criterion=criterion.id, text=criterion.label, **result.to_dict())
-            run.criteria.append(criterion)
-
+        for level in LEVELS:
+            positives, negatives = evidence[level]
+            for criterion in run.active(level):
+                criterion.history.append(
+                    {
+                        "round": run.round,
+                        "violations": violations(run.cells, criterion, positives),
+                        "positives": len(positives),
+                        "explains": len(explains(run.cells, criterion, negatives)),
+                        "negatives": len(negatives),
+                    }
+                )
+        run.unexplained = [
+            s.id for s in unexplained(run.cells, run.active("coarse"), evidence["coarse"][1])
+        ]
+        run.nitpicks = [s.id for s in unexplained(run.cells, run.active(), evidence["fine"][1])]
+        quiet = not targets["coarse"] and not changed["coarse"]
+        run.stable = run.stable + 1 if quiet else 0
+        run.stable_fine = run.stable_fine + 1 if not changed["fine"] else 0
         run.progress = {}
-        if run.criteria_only:
-            run.criteria_only = False
-            run.phase = "grading"
-            self.save()
-            return
-        if converged(run, scores, settings):
+
+        if min(run.stable, run.stable_fine) >= settings.stable_rounds:
             run.phase = "converged"
-            run.log("converged")
-            self.save()
+            run.log("converged", stable=run.stable, stable_fine=run.stable_fine)
+            await self._checkpoint()
             return
         if run.round >= settings.max_rounds:
             run.phase = "converged"
             run.log("max_rounds")
-            self.save()
+            await self._checkpoint()
             return
         run.round += 1
         run.log("round", settings=self._snapshot())
         await self._draft()
 
-    async def _judge_all(
-        self, run: Run, candidates: list[Criterion], settings: LoopSettings, samples: list[Sample]
-    ) -> dict[str, dict[str, bool | None]]:
-        """
-        Fills the table cells this round needs, without writing them to the run
-
-        Active criteria need this round's samples, and candidates need every sample worth judging
-        """
-        active = run.active()
-        jobs: list[tuple[Sample, list[Criterion]]] = []
-        for sample in samples:
-            needed = list(candidates)
-            if sample.round == run.round:
-                needed += [c for c in active if sample.id not in run.cells.get(c.id, {})]
-            if not needed:
+    def _remove(self, run: Run, level: Level, positives: list[Sample]) -> list[Criterion]:
+        """Step 1: remove the level's criteria that a positive in its window breaks."""
+        removed = []
+        for criterion in run.active(level):
+            if criterion.source == "user":
                 continue
-            if settings.judge_batching == "cell":
-                jobs.extend((sample, [criterion]) for criterion in needed)
-            else:
-                jobs.append((sample, needed))
+            if necessary(run.cells, criterion, positives, self.settings.tolerance):
+                continue
+            criterion.status = "removed"
+            criterion.removed_round = run.round
+            removed.append(criterion)
+            run.log(
+                "removed",
+                criterion=criterion.id,
+                level=level,
+                text=criterion.label,
+                violations=violations(run.cells, criterion, positives),
+                positives=len(positives),
+            )
+        return removed
 
-        cells: dict[str, dict[str, bool | None]] = {}
-        done = 0
-        self._progress("Judging", 0, len(jobs))
-        self.save()
+    async def _admit(
+        self, run: Run, level: Level, positives: list[Sample], targets: list[Sample]
+    ) -> list[Criterion]:
+        """
+        Steps 3 to 5 for one level: propose, keep candidates no positive breaks, then admit every
+        one that explains at least the level's support of the unexplained rejections
 
-        async def one(sample: Sample, criteria: list[Criterion]) -> None:
-            nonlocal done
-            try:
-                verdicts = await judge(
-                    self.chat, run.prompt, sample, criteria, settings, run.output_format
+        Candidates are stored as pending first, so a resumed update judges them instead of
+        asking for new ones
+        """
+        settings = self.settings
+        support = settings.coarse_support if level == "coarse" else settings.fine_support
+        pending = [c for c in run.criteria if c.status == "pending" and c.level == level]
+        # A ban lasts while a positive that breaks the criterion is still in the evidence
+        banned = [
+            c
+            for c in run.criteria
+            if c.status in ("removed", "dropped")
+            and c.level == level
+            and c.broken
+            and not necessary(run.cells, c, positives, settings.tolerance)
+        ]
+        if not pending:
+            self._progress(f"Proposing {level} criteria", 0, 1)
+            await self._checkpoint()
+            # Strong verdicts go first, so the limits never cut one
+            shown_pos = sorted(positives, key=lambda s: not s.strong)[:PROPOSE_POSITIVES]
+            shown_neg = sorted(targets, key=lambda s: not s.pinned)[:PROPOSE_REJECTED]
+            await self._renders(shown_pos + shown_neg)
+            proposals = await propose(
+                self.chat,
+                run.prompt,
+                shown_pos,
+                shown_neg,
+                run.criteria,
+                settings,
+                run.output_format,
+                level,
+                banned,
+            )
+            for kind, text in proposals:
+                live = [c for c in run.criteria if c.status in ("active", "pending")]
+                if is_duplicate(kind, text, live + banned):
+                    continue
+                criterion = Criterion(
+                    id=run.new_criterion_id(),
+                    kind=kind,
+                    text=text,
+                    proposed_round=run.round,
+                    status="pending",
+                    level=level,
                 )
-            except LLMError as error:
-                run.log("judge_failed", sample=sample.id, message=str(error))
-                verdicts = {criterion.id: None for criterion in criteria}
-            for criterion_id, follows in verdicts.items():
-                cells.setdefault(criterion_id, {})[sample.id] = follows
-            done += 1
-            self._progress("Judging", done, len(jobs))
+                run.criteria.append(criterion)
+                pending.append(criterion)
+            run.log("proposed", level=level, criteria=[c.label for c in pending])
+            await self._checkpoint()
 
-        await asyncio.gather(*(one(sample, criteria) for sample, criteria in jobs))
-        return cells
+        # 4. Necessity, newest positives first, dropping a candidate at its first break
+        alive = list(pending)
+        size = settings.judge_chunk
+        for start in range(0, len(positives), size):
+            if not alive:
+                break
+            await self._fill(positives[start : start + size], alive, "Checking candidates")
+            judged = positives[: start + size]
+            alive = [c for c in alive if necessary(run.cells, c, judged, settings.tolerance)]
+        alive = [c for c in alive if necessary(run.cells, c, positives, settings.tolerance)]
+
+        # 5. Admit every survivor with enough support, so a rival never crowds out a true one
+        await self._fill(targets, alive, "Checking candidates")
+        added = []
+        for criterion in pending:
+            hit = explains(run.cells, criterion, targets)
+            if criterion not in alive:
+                criterion.reason = "an accepted sample breaks it"
+            elif len(hit) < support:
+                criterion.reason = f"explains {len(hit)} of {len(targets)} rejections"
+            else:
+                criterion.status = "active"
+                criterion.added_round = run.round
+                added.append(criterion)
+                run.log(
+                    "added",
+                    criterion=criterion.id,
+                    level=level,
+                    text=criterion.label,
+                    explains=len(hit),
+                )
+                continue
+            criterion.status = "dropped"
+            run.log(
+                "dropped", criterion=criterion.id, text=criterion.label, reason=criterion.reason
+            )
+        return added

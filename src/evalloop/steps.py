@@ -2,13 +2,11 @@
 The three LLM stages of a round: drafting samples, proposing criteria, and judging the table
 
 The judge never sees a verdict, only the proposer does, so the table cannot leak the labels
-Each judge request puts the sample before the criteria so later rounds reuse the cached prefix
+One judge request covers several samples, as the server's per-request overhead dominates the cost
 """
 
 import json
 import re
-from collections.abc import Callable
-from typing import TypedDict, cast
 
 from evalloop.config import LoopSettings
 from evalloop.llm import Chat, LLMError, Message
@@ -17,20 +15,18 @@ from evalloop.state import Criterion, Kind, Sample
 
 SVG = re.compile(r"<svg\b.*?</svg>", re.S | re.I)
 
+# A criterion naming a shown output describes that one sample, not a property
+MENTIONS_OUTPUT = re.compile(r"\boutputs?\s*#?\d", re.I)
+
 # A malformed JSON reply is asked for again this many times
 PARSE_RETRIES = 2
 
-# Proposals and verdicts are short, so their replies never need more room than this
-SHORT_TOKENS = 2048
+# A packed judge reply runs to about 5 tokens per verdict, 16 x 30 verdicts fits
+SHORT_TOKENS = 4096
 
 
 class DraftError(RuntimeError):
     """The drafter's reply held no usable output"""
-
-
-class _ProposedCriterion(TypedDict):
-    kind: Kind
-    text: str
 
 
 def extract(reply: str, output_format: str) -> str:
@@ -77,7 +73,13 @@ def sample_parts(sample: Sample, output_format: str, view: str) -> list[dict[str
     return parts
 
 
-async def draft(chat: Chat, prompt: str, criteria: list[Criterion], s: LoopSettings) -> str:
+async def draft(
+    chat: Chat,
+    prompt: str,
+    criteria: list[Criterion],
+    s: LoopSettings,
+    examples: list[str] | None = None,
+) -> str:
     """
     Drafts one output for the prompt under the active criteria
 
@@ -85,6 +87,7 @@ async def draft(chat: Chat, prompt: str, criteria: list[Criterion], s: LoopSetti
         chat: The LLM client.
         prompt: The user's prompt.
         criteria: The active criteria, followed as requirements.
+        examples: Outputs the person pinned as the best, shown as references.
         s: The model, temperature and output format.
 
     Returns:
@@ -96,7 +99,12 @@ async def draft(chat: Chat, prompt: str, criteria: list[Criterion], s: LoopSetti
     """
     messages: list[Message] = [
         {"role": "system", "content": render("draft_system", output_format=s.output_format)},
-        {"role": "user", "content": render("draft_user", prompt=prompt, criteria=criteria)},
+        {
+            "role": "user",
+            "content": render(
+                "draft_user", prompt=prompt, criteria=criteria, examples=examples or []
+            ),
+        },
     ]
     reply = await chat.chat(
         messages,
@@ -116,8 +124,6 @@ async def ask_json(
     schema: dict[str, object],
     role: str,
     s: LoopSettings,
-    *,
-    validate: Callable[[dict[str, object]], bool] | None = None,
 ) -> dict[str, object]:
     """
     Asks for a reply following a JSON schema and parses it, retrying malformed replies
@@ -128,13 +134,12 @@ async def ask_json(
         schema: The JSON schema the reply must follow.
         role: What the call is for, for the log.
         s: The model and judge temperature.
-        validate: Additional reply requirements for a stage that needs them.
 
     Returns:
         The parsed object.
 
     Raises:
-        LLMError: The server failed, or no reply contained the required JSON.
+        LLMError: The server failed, or no reply parsed as a JSON object.
     """
     for _ in range(PARSE_RETRIES + 1):
         reply = await chat.chat(
@@ -151,44 +156,35 @@ async def ask_json(
             parsed = json.loads(reply)
         except json.JSONDecodeError:
             continue
-        if isinstance(parsed, dict) and (validate is None or validate(parsed)):
+        if isinstance(parsed, dict):
             return parsed
-    if validate is not None:
-        count = PARSE_RETRIES + 1
-        raise LLMError(f"{role} reply did not match the required JSON format after {count} tries")
     raise LLMError(f"{role} reply was not a JSON object after {PARSE_RETRIES + 1} tries")
-
-
-def _valid_proposals(reply: dict[str, object]) -> bool:
-    """A deliberate empty list is valid. An absent or malformed list needs a retry."""
-    entries = reply.get("criteria")
-    return isinstance(entries, list) and all(
-        isinstance(entry, dict)
-        and entry.get("kind") in ("must", "must_not")
-        and isinstance(text := entry.get("text"), str)
-        and text.strip()
-        for entry in entries
-    )
 
 
 async def propose(
     chat: Chat,
     prompt: str,
-    samples: list[Sample],
+    positives: list[Sample],
+    rejected: list[Sample],
     criteria: list[Criterion],
     s: LoopSettings,
     output_format: str,
+    level: str = "coarse",
+    banned: list[Criterion] | None = None,
 ) -> list[tuple[Kind, str]]:
     """
-    Proposes new criteria that explain this round's verdicts
+    Proposes criteria that explain rejections the current criteria miss
 
     Args:
         chat: The LLM client.
         prompt: The user's prompt.
-        samples: This round's graded samples.
+        positives: A few recent accepted samples, the contrast.
+        rejected: The unexplained rejected samples, the target.
         criteria: Every criterion of the run, so none is proposed twice.
         s: The model, the proposal limit and the sample view.
         output_format: svg or text, as recorded on the run.
+        level: coarse asks what kind of design is wanted, fine asks which details.
+        banned: Criteria a positive still in the evidence breaks, never to be proposed again.
 
     Returns:
         Up to num_new_criteria (kind, text) pairs, possibly none.
@@ -196,23 +192,19 @@ async def propose(
     Raises:
         LLMError: The server failed or the reply never parsed.
     """
-    if not samples:
-        return []
     current = [c for c in criteria if c.status == "active"]
-    retired = [c for c in criteria if c.status != "active"]
-    accepted = sum(sample.verdict is True for sample in samples)
+    retired = banned or []
     head = render(
         "propose",
         prompt=prompt,
         limit=s.num_new_criteria,
         current=current,
         retired=retired,
-        accepted=accepted,
-        rejected=len(samples) - accepted,
+        level=level,
     )
     parts: list[dict[str, object]] = [{"type": "text", "text": head}]
-    for index, sample in enumerate(samples, start=1):
-        verdict = "ACCEPTED" if sample.verdict else "REJECTED"
+    for index, sample in enumerate(positives + rejected, start=1):
+        verdict = f"{'HARD ' if sample.hard else ''}{'YES' if sample.verdict else 'NO'}"
         parts.append({"type": "text", "text": f"\nOutput {index}: {verdict}"})
         parts.extend(sample_parts(sample, output_format, s.sample_view))
     item = {
@@ -232,58 +224,136 @@ async def propose(
         "required": ["criteria"],
         "additionalProperties": False,
     }
-    parsed = await ask_json(
-        chat, [{"role": "user", "content": parts}], schema, "propose", s, validate=_valid_proposals
-    )
-    entries = cast("list[_ProposedCriterion]", parsed["criteria"])
-    return [(entry["kind"], entry["text"].strip()) for entry in entries[: s.num_new_criteria]]
+    parsed = await ask_json(chat, [{"role": "user", "content": parts}], schema, "propose", s)
+    found: list[tuple[Kind, str]] = []
+    for entry in parsed.get("criteria", []) or []:  # type: ignore[union-attr]
+        if not isinstance(entry, dict):
+            continue
+        kind, text = entry.get("kind"), str(entry.get("text", "")).strip()
+        if kind in ("must", "must_not") and text and not MENTIONS_OUTPUT.search(text):
+            found.append((kind, text))
+    return found[: s.num_new_criteria]
 
 
 def judge_messages(
-    prompt: str, sample: Sample, criteria: list[Criterion], s: LoopSettings, output_format: str
+    prompt: str, samples: list[Sample], criteria: list[Criterion], s: LoopSettings, fmt: str
 ) -> list[Message]:
-    """Build a judge request with the sample first and the criteria last."""
+    """Build one judge request: the prompt, each sample under its id, then the property list."""
     parts: list[dict[str, object]] = [{"type": "text", "text": render("judge_head", prompt=prompt)}]
-    parts.extend(sample_parts(sample, output_format, s.sample_view))
-    parts.append({"type": "text", "text": render("judge_tail", criteria=criteria)})
+    for sample in samples:
+        parts.append({"type": "text", "text": f"\n{sample.id}:"})
+        parts.extend(sample_parts(sample, fmt, s.sample_view))
+    parts.append({"type": "text", "text": render("judge_list", criteria=criteria)})
     return [{"role": "user", "content": parts}]
 
 
 async def judge(
     chat: Chat,
     prompt: str,
-    sample: Sample,
+    samples: list[Sample],
     criteria: list[Criterion],
     s: LoopSettings,
     output_format: str,
-) -> dict[str, bool | None]:
+) -> dict[str, dict[str, bool | None]]:
     """
-    Asks whether one sample follows each of several criteria, in a single yes/no call
+    Asks whether each sample has each property, in one true/false call
+
+    Every answer has its own key, as positional formats let verdicts slide out of place
 
     Args:
         chat: The LLM client.
         prompt: The user's prompt.
-        sample: The sample being judged.
-        criteria: The criteria to answer, one boolean key each.
+        samples: The samples, one nested object each.
+        criteria: The properties to answer, one boolean key each.
         s: The model and sample view.
         output_format: svg or text, as recorded on the run.
 
     Returns:
-        Criterion id to whether the sample follows it, None for a key the reply missed.
+        Criterion id to sample id to whether the property is present, None for a missed key.
 
     Raises:
         LLMError: The server failed or the reply never parsed.
     """
-    schema: dict[str, object] = {
+    inner = {
         "type": "object",
         "properties": {c.id: {"type": "boolean"} for c in criteria},
         "required": [c.id for c in criteria],
         "additionalProperties": False,
     }
-    messages = judge_messages(prompt, sample, criteria, s, output_format)
+    schema: dict[str, object] = {
+        "type": "object",
+        "properties": {sample.id: inner for sample in samples},
+        "required": [sample.id for sample in samples],
+        "additionalProperties": False,
+    }
+    messages = judge_messages(prompt, samples, criteria, s, output_format)
     parsed = await ask_json(chat, messages, schema, "judge", s)
-    verdicts: dict[str, bool | None] = {}
-    for criterion in criteria:
-        value = parsed.get(criterion.id)
-        verdicts[criterion.id] = value if isinstance(value, bool) else None
-    return verdicts
+    cells: dict[str, dict[str, bool | None]] = {c.id: {} for c in criteria}
+    for sample in samples:
+        answers = parsed.get(sample.id)
+        answers = answers if isinstance(answers, dict) else {}
+        for criterion in criteria:
+            value = answers.get(criterion.id)
+            cells[criterion.id][sample.id] = value if isinstance(value, bool) else None
+    return cells
+
+
+async def note_criteria(
+    chat: Chat,
+    prompt: str,
+    note: str,
+    outcome: str,
+    rounds: int,
+    criteria: list[Criterion],
+    s: LoopSettings,
+) -> list[tuple[Kind, str]]:
+    """
+    Turns the note a person wrote when ending a run by hand into criteria
+
+    Args:
+        chat: The LLM client.
+        prompt: The user's prompt.
+        note: Why they ended the run, in their words.
+        outcome: converged when they stopped with nitpicks left, diverged when starting over.
+        rounds: Rounds the run lasted, for context.
+        criteria: The criteria already in use, so none is repeated.
+        s: The model and judge temperature.
+
+    Returns:
+        (kind, text) pairs, possibly none.
+
+    Raises:
+        LLMError: The server failed or the reply never parsed.
+    """
+    head = render(
+        "note",
+        prompt=prompt,
+        note=note,
+        outcome=outcome,
+        rounds=rounds,
+        current=[c for c in criteria if c.status == "active"],
+    )
+    item = {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "enum": ["must", "must_not"]},
+            "text": {"type": "string"},
+        },
+        "required": ["kind", "text"],
+        "additionalProperties": False,
+    }
+    schema: dict[str, object] = {
+        "type": "object",
+        "properties": {"criteria": {"type": "array", "items": item, "maxItems": 10}},
+        "required": ["criteria"],
+        "additionalProperties": False,
+    }
+    parsed = await ask_json(chat, [{"role": "user", "content": head}], schema, "note", s)
+    found: list[tuple[Kind, str]] = []
+    for entry in parsed.get("criteria", []) or []:  # type: ignore[union-attr]
+        if not isinstance(entry, dict):
+            continue
+        kind, text = entry.get("kind"), str(entry.get("text", "")).strip()
+        if kind in ("must", "must_not") and text:
+            found.append((kind, text))
+    return found

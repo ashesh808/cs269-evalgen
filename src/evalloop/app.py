@@ -8,14 +8,13 @@ from pathlib import Path
 from typing import Annotated, NamedTuple
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from evalloop.config import describe
 from evalloop.export import build_zip
-from evalloop.gateway import GatewayCatalogError, GatewayModelSummary, gateway_models
-from evalloop.llm import CallHistory
+from evalloop.llm import CallHistory, LLMClient, LLMError
 from evalloop.loop import Controller, LoopError
 
 WEB = Path(__file__).parent / "web"
@@ -28,12 +27,23 @@ class RunBody(BaseModel):
 class GradeBody(BaseModel):
     sample_id: str
     verdict: bool | None
+    hard: bool = False
+
+
+class PinBody(BaseModel):
+    sample_id: str
+    pinned: bool
 
 
 class RenderBody(BaseModel):
     sample_id: str
     data: str
     run_created_at: float | None = None
+
+
+class EndBody(BaseModel):
+    outcome: str
+    note: str = ""
 
 
 class SettingsBody(BaseModel):
@@ -57,8 +67,7 @@ Session = Annotated[AppSession, Depends(get_session)]
 def create_app(
     controller: Controller | None = None,
     calls: CallHistory | None = None,
-    *,
-    gateway_catalog: bool = False,
+    catalog: LLMClient | None = None,
 ) -> FastAPI:
     """
     Builds the web app around one controller
@@ -66,7 +75,7 @@ def create_app(
     Args:
         controller: Owns the run and its settings.
         calls: The LLM call log bundled into exports, when kept.
-        gateway_catalog: Offer the public Vercel AI Gateway model catalog.
+        catalog: The client whose provider lists the models the setting may name.
 
     Returns:
         The FastAPI app, with the UI mounted at the root.
@@ -83,6 +92,10 @@ def create_app(
     async def missing(_: Request, error: KeyError) -> JSONResponse:
         return JSONResponse({"detail": f"Unknown id {error}"}, status_code=404)
 
+    @app.exception_handler(LLMError)
+    async def llm_failed(_: Request, error: LLMError) -> JSONResponse:
+        return JSONResponse({"detail": str(error)}, status_code=502)
+
     @app.exception_handler(ValueError)
     async def invalid(_: Request, error: ValueError) -> JSONResponse:
         return JSONResponse({"detail": str(error)}, status_code=422)
@@ -93,19 +106,11 @@ def create_app(
             "run": run.to_dict(renders=False) if run else None,
             "busy": controller.busy,
             "settings": describe(controller.base, controller.overrides),
-            "model_catalog": "gateway" if gateway_catalog else None,
+            "past": [
+                {"number": p.get("number"), "rounds": p.get("round"), "ending": p.get("ending")}
+                for p in controller.past
+            ],
         }
-
-    if gateway_catalog:
-
-        @app.get("/api/models")
-        async def get_models(response: Response) -> dict[str, tuple[GatewayModelSummary, ...]]:
-            try:
-                models = await gateway_models()
-            except GatewayCatalogError as error:
-                raise HTTPException(503, "The Gateway model catalog is unavailable") from error
-            response.headers["Cache-Control"] = "public, max-age=300, s-maxage=300"
-            return {"models": models}
 
     @app.get("/api/state")
     async def get_state(session: Session) -> dict[str, object]:
@@ -133,17 +138,22 @@ def create_app(
 
     @app.post("/api/grade")
     async def grade(body: GradeBody, session: Session) -> dict[str, object]:
-        session.controller.grade(body.sample_id, body.verdict)
+        session.controller.grade(body.sample_id, body.verdict, body.hard)
+        return state(session.controller)
+
+    @app.post("/api/end")
+    async def end(body: EndBody, session: Session) -> dict[str, object]:
+        await session.controller.end(body.outcome, body.note)
+        return state(session.controller)
+
+    @app.post("/api/pin")
+    async def pin(body: PinBody, session: Session) -> dict[str, object]:
+        session.controller.pin(body.sample_id, body.pinned)
         return state(session.controller)
 
     @app.post("/api/submit")
     async def submit(session: Session) -> dict[str, object]:
         session.controller.submit()
-        return state(session.controller)
-
-    @app.post("/api/criteria/retry")
-    async def retry_criteria(session: Session) -> dict[str, object]:
-        session.controller.retry_criteria()
         return state(session.controller)
 
     @app.post("/api/render")
@@ -154,11 +164,28 @@ def create_app(
             run is None or body.run_created_at != run.created_at
         ):
             raise LoopError("The run changed while rendering this sample")
+        if len(body.data) > 900_000:
+            raise ValueError("The PNG render is too large")
         controller.set_render(body.sample_id, body.data)
         return {"ok": True}
 
+    @app.get("/api/models")
+    async def models() -> list[dict[str, object]]:
+        return await catalog.models() if catalog else []
+
     @app.put("/api/settings")
     async def put_settings(body: SettingsBody, session: Session) -> dict[str, object]:
+        model = body.values.get("model")
+        if catalog and model:
+            listed = {str(row["id"]): row for row in await catalog.models() if not row.get("error")}
+            model_id = str(model).strip()
+            if listed and model_id not in listed:
+                raise ValueError(f"the provider does not serve {model}")
+            if (
+                catalog.provider.style == "gateway"
+                and listed.get(model_id, {}).get("image") is False
+            ):
+                body.values["sample_view"] = "source"
         session.controller.set_settings(body.values)
         return state(session.controller)
 
@@ -168,17 +195,22 @@ def create_app(
         return state(session.controller)
 
     @app.get("/api/export")
-    async def export(session: Session) -> Response:
+    async def export(session: Session) -> StreamingResponse:
         controller, calls = session
         run = controller.run
         if run is None:
             raise HTTPException(409, "No run to export")
         data = build_zip(
-            run, controller.run_settings, dict(controller.overrides), calls.read() if calls else ""
+            run,
+            controller.run_settings,
+            dict(controller.overrides),
+            calls.read() if calls else "",
+            controller.past,
         )
-        name = f"evalloop-round{run.round:02d}.zip"
+        name = f"evalloop-run{run.number:02d}-round{run.round:02d}.zip"
         headers = {"Content-Disposition": f'attachment; filename="{name}"'}
-        return Response(data, media_type="application/zip", headers=headers)
+        chunks = (data[offset : offset + 64 * 1024] for offset in range(0, len(data), 64 * 1024))
+        return StreamingResponse(chunks, media_type="application/zip", headers=headers)
 
     app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
     return app

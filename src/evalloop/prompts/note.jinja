@@ -1,0 +1,31 @@
+A person gave a model this prompt:
+
+<prompt>
+{{ prompt }}
+</prompt>
+
+They graded the model's outputs for {{ rounds }} rounds and then ended the run by hand.
+{% if outcome == "converged" -%}
+They were satisfied with the direction and stopped with only nitpicks left, which they describe below.
+Turn their note into criteria about the details they still want, for the outputs that come after this run.
+{%- else -%}
+The run was going somewhere they dislike, and they are starting over with what they describe below.
+Turn their note into criteria about the kind of design they want, to guide a fresh run from its first round.
+{%- endif %}
+
+<note>
+{{ note }}
+</note>
+
+- A "must" criterion is a property every output they want has, and a "must_not" one a property none has.
+- Each criterion names one attribute only: give color, shape, size and placement as separate criteria, never combined in one.
+- Each criterion can be checked by looking at a single output on its own.
+- Write the property alone, such as "a circular outline" or "more than three colors", without a must or must not prefix.
+- Keep to what the note says, and propose none if it states no property.
+{%- if current %}
+
+These criteria are already in use, so do not repeat or rephrase them:
+{% for criterion in current -%}
+- {{ criterion.label }}
+{% endfor -%}
+{% endif %}

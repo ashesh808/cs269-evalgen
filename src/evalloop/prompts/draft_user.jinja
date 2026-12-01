@@ -6,3 +6,12 @@ Requirements:
 - {{ criterion.label }}
 {% endfor -%}
 {% endif %}
+{%- if examples %}
+
+The person marked these as the best so far. Make a close variation: keep their colors, shapes, proportions and layout, and change only small details:
+{% for example in examples %}
+<example>
+{{ example }}
+</example>
+{% endfor -%}
+{% endif %}

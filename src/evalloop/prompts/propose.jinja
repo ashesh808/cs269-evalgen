@@ -4,22 +4,28 @@ A person gave a model this prompt:
 {{ prompt }}
 </prompt>
 
-They judged the outputs below without saying why. There are {{ accepted }} accepted and {{ rejected }} rejected outputs.
-Propose at most {{ limit }} new criteria grounded in the prompt and these verdicts.
-- A "must" criterion is a property a satisfactory output should have.
-- A "must_not" criterion is a property a satisfactory output should avoid.
-{%- if accepted and rejected %}
-- Prefer traits found more often in accepted outputs or faults found more often in rejected outputs. A useful criterion can explain some of the verdicts.
-- For similar outputs, consider an explicit prompt requirement that can be checked in the drafts. The scores will determine whether it helps explain the verdicts.
-{%- elif accepted %}
-- Use explicit prompt requirements visible in the accepted outputs. A requirement can be a useful criterion even if every draft was accepted and meets it.
-{%- else %}
-- Look for explicit prompt requirements the rejected outputs repeatedly miss, or explicit restrictions they repeatedly break. State the requirement or restriction as a checkable criterion.
+They graded each output below as HARD NO, NO, YES or HARD YES without saying why.
+HARD NO means the wrong kind of design, NO means the right design with a detail off, and HARD YES marks the best so far.
+{% if level == "coarse" -%}
+Here the question is what kind of design the person wants, so NO and YES outputs both count as the right kind.
+The HARD NO outputs shown are ones the current criteria fail to explain.
+Propose at most {{ limit }} new criteria that explain why several of these HARD NO outputs are the wrong kind of design.
+- A "must" criterion is a property every NO, YES and HARD YES output has and several HARD NO outputs lack.
+- A "must_not" criterion is a property several HARD NO outputs have and no NO, YES or HARD YES output has.
+- Look at what is drawn and its overall form: subject, structure, composition, color scheme and style.
+{%- else -%}
+Here the outputs are close variants of a design the person likes, and the question is which details they want.
+The NO outputs shown are ones the current criteria fail to explain.
+Propose at most {{ limit }} new criteria that explain why several of these NO outputs have a detail wrong.
+- A "must" criterion is a property every YES and HARD YES output has and several NO outputs lack.
+- A "must_not" criterion is a property several NO outputs have and no YES or HARD YES output has.
+- Look at details: sizes, spacing, alignment, proportions, positions, shades, line weights and small parts.
 {%- endif %}
-- Keep inferred preferences tied to actual evidence. Agreement on a verdict alone gives no evidence for extra stylistic preferences.
-- Each criterion names one property that can be checked by looking at a single output on its own.
+- Prefer one general property over a detail seen in a single output, and prefer "must" when both fit.
+- Each criterion names one attribute only: give color, shape, size and placement as separate criteria, never combined in one.
+- Each criterion can be checked by looking at a single output on its own.
 - Write the property alone, such as "a circular outline" or "more than three colors", without a must or must not prefix.
-- Write each criterion without comparisons or output numbers. Use observable descriptions in place of vague words such as good, clean or appealing.
+- Never compare outputs, never mention an output or its number, and avoid vague words such as good, clean or appealing.
 {%- if current %}
 
 These criteria are already in use, so do not repeat or rephrase them:
@@ -29,12 +35,11 @@ These criteria are already in use, so do not repeat or rephrase them:
 {% endif %}
 {%- if retired %}
 
-These were tried and dropped, so do not propose them again:
+A positive output broke each of these, so do not propose them again:
 {% for criterion in retired -%}
 - {{ criterion.label }}
 {% endfor -%}
 {% endif %}
 
-Reply with a JSON object containing a "criteria" array, with "kind" and "text" on each entry.
-Use an empty "criteria" array if the prompt and verdicts support no new checkable criterion.
+Propose fewer criteria, or none, rather than one the outputs do not support.
 The outputs follow.

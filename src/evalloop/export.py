@@ -12,16 +12,17 @@ import time
 import zipfile
 
 from evalloop.config import LoopSettings
-from evalloop.scoring import tally
+from evalloop.logic import explains, violations
 from evalloop.state import Run
 
 README = """EvalLoop run export
 
-run.json        the full run: prompt, samples, verdicts, criteria with score history, events
+run.json        the full run: prompt, samples, verdicts, criteria with per-round history, events
 settings.json   the effective loop settings and the overrides set for this run
-table.csv       one row per sample, one column per criterion: 1 follows, 0 violates, blank unjudged
-criteria.csv    one row per criterion with its status and latest tally
+table.csv       shown samples x criteria: 1 has the property, 0 lacks it, blank unjudged
+criteria.csv    one row per criterion with its level, status and counts over its level's window
 calls.jsonl     every LLM request and reply, images replaced by <image>
+past/           each earlier run on the prompt that was ended to start over
 samples/        each sample as .svg or .txt, named round-id
 renders/        the PNG each SVG sample was shown to the LLM as
 """
@@ -39,24 +40,26 @@ def table_csv(run: Run) -> str:
     """
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["sample", "round", "verdict"] + [c.id for c in run.criteria])
+    writer.writerow(["sample", "round", "verdict", "hard", "pinned"] + [c.id for c in run.criteria])
     for sample in run.samples:
+        if not sample.ready:
+            continue
         verdict = "" if sample.verdict is None else int(sample.verdict)
-        row: list[object] = [sample.id, sample.round, verdict]
+        row: list[object] = [sample.id, sample.round, verdict, int(sample.hard), int(sample.pinned)]
         for criterion in run.criteria:
-            follows = run.cells.get(criterion.id, {}).get(sample.id)
-            row.append("" if follows is None else int(follows))
+            present = run.cells.get(criterion.id, {}).get(sample.id)
+            row.append("" if present is None else int(present))
         writer.writerow(row)
     return out.getvalue()
 
 
 def criteria_csv(run: Run, settings: LoopSettings) -> str:
     """
-    Writes one row per criterion with its lifecycle and current tally
+    Writes one row per criterion with its lifecycle and its counts over the current window
 
     Args:
         run: The run.
-        settings: The scoring settings the tally uses.
+        settings: The window size.
 
     Returns:
         The CSV text.
@@ -66,28 +69,43 @@ def criteria_csv(run: Run, settings: LoopSettings) -> str:
     writer.writerow(
         [
             "id",
+            "level",
             "kind",
             "text",
             "status",
             "proposed_round",
             "added_round",
             "removed_round",
-            "agree",
-            "accept_violation",
-            "reject_follow",
-            "score",
+            "positives_breaking",
+            "positives",
+            "negatives_explained",
+            "negatives",
         ]
     )
+    evidence = {
+        level: run.evidence(
+            level, settings.coarse_window, settings.fine_window, settings.yes_window
+        )
+        for level in ("coarse", "fine")
+    }
     for c in run.criteria:
-        t = tally(c.id, run.samples, run.cells, run.round, settings).to_dict()
+        positives, negatives = evidence[c.level]
         writer.writerow(
-            [c.id, c.kind, c.text, c.status, c.proposed_round, c.added_round, c.removed_round]
-            + [t["agree"], t["accept_violation"], t["reject_follow"], t["score"]]
+            [c.id, c.level, c.kind, c.text, c.status, c.proposed_round]
+            + [c.added_round, c.removed_round]
+            + [violations(run.cells, c, positives), len(positives)]
+            + [len(explains(run.cells, c, negatives)), len(negatives)]
         )
     return out.getvalue()
 
 
-def build_zip(run: Run, settings: LoopSettings, overrides: dict[str, object], calls: str) -> bytes:
+def build_zip(
+    run: Run,
+    settings: LoopSettings,
+    overrides: dict[str, object],
+    calls: str,
+    past: list[dict[str, object]] | None = None,
+) -> bytes:
     """
     Builds the export archive for a run
 
@@ -96,6 +114,7 @@ def build_zip(run: Run, settings: LoopSettings, overrides: dict[str, object], ca
         settings: The effective loop settings.
         overrides: The variables set away from their defaults.
         calls: The JSON-lines LLM call log.
+        past: Earlier runs on the same prompt that were ended to start over.
 
     Returns:
         The zip file's bytes.
@@ -115,6 +134,8 @@ def build_zip(run: Run, settings: LoopSettings, overrides: dict[str, object], ca
         archive.writestr("table.csv", table_csv(run))
         archive.writestr("criteria.csv", criteria_csv(run, settings))
         archive.writestr("calls.jsonl", calls)
+        for earlier in past or []:
+            archive.writestr(f"past/run-{earlier.get('number', 0):02d}.json", json.dumps(earlier))
         suffix = "svg" if run.output_format == "svg" else "txt"
         for sample in run.samples:
             name = f"r{sample.round:02d}-{sample.id}"

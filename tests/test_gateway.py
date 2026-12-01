@@ -2,13 +2,11 @@
 
 import asyncio
 from collections.abc import Callable
-from typing import Never
 
 import httpx
 import pytest
-from fastapi.testclient import TestClient
 
-from evalloop import cloud, gateway
+from evalloop import gateway
 
 IMAGE_MODEL = {
     "id": "sample/with-vision",
@@ -94,37 +92,3 @@ def test_catalog_uses_last_success_when_refresh_fails(
     monkeypatch.setattr(gateway, "_refresh_after", 0.0)
     mock_catalog(lambda _: httpx.Response(503))
     assert asyncio.run(gateway.gateway_models()) == result
-
-
-def test_hosted_catalog_is_public_and_does_not_read_the_session(
-    mock_catalog: Callable[..., None], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    async def unexpected_session_read(_: str) -> Never:
-        raise AssertionError("The public catalog must not read session storage")
-
-    monkeypatch.setattr(cloud, "read_session", unexpected_session_read)
-    mock_catalog(lambda _: httpx.Response(200, json={"data": [IMAGE_MODEL]}))
-    with TestClient(cloud.create_cloud_app(), base_url="https://eval.example") as client:
-        client.cookies.set(cloud.COOKIE, "a" * 32)
-        response = client.get("/api/models")
-
-    assert response.is_success
-    assert "Set-Cookie" not in response.headers
-    assert response.json() == {
-        "models": [
-            {
-                "id": "sample/with-vision",
-                "name": "Visual model",
-                "vision": True,
-                "reasoning": True,
-                "temperature": True,
-            }
-        ]
-    }
-
-
-def test_hosted_catalog_reports_unavailability(mock_catalog: Callable[..., None]) -> None:
-    mock_catalog(lambda _: httpx.Response(200, json={"invalid": []}))
-    with TestClient(cloud.create_cloud_app()) as client:
-        response = client.get("/api/models")
-    assert response.status_code == 503

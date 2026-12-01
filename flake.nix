@@ -1,22 +1,23 @@
 {
-  description = "EvalGen";
-  inputs.nixpkgs.url = "github:nixos/nixpkgs/ea9e3ef341e11c193537f674f821a99f9f436729";
+  description = "EvalLoop";
+  inputs.nixpkgs.url = "github:nixos/nixpkgs/332be32d7d0c4a8958a51915e145e99171b16107";
   outputs = { self, nixpkgs }:
   let
-    pkgs = import nixpkgs { system = "x86_64-linux"; config.allowUnfree = true; };
-    lib = nixpkgs.lib;
+    pkgs = import nixpkgs { system = "x86_64-linux"; };
   in {
     devShells.x86_64-linux.default = pkgs.mkShell {
+      # uv builds .venv on this Python; ImageMagick renders SVG drafts to PNG
       packages = with pkgs; [
-        python3
+        python314
         uv
+        imagemagick
         ruff
         black
         pyright
-        git
       ];
-      DEV_SHELL = "EvalGen";
-      LD_LIBRARY_PATH = lib.makeLibraryPath (with pkgs; [ stdenv.cc.cc.lib zlib ]);
+      DEV_SHELL = "EvalLoop";
+      UV_PYTHON = "${pkgs.python314}/bin/python3";
+      UV_PYTHON_DOWNLOADS = "never";
       shellHook = ''
         if [ -d .venv ]; then
           export VIRTUAL_ENV="$PWD/.venv"

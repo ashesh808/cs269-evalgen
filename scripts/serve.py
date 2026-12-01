@@ -1,5 +1,5 @@
 """
-Launches the EvalLoop web app against the LLM server named in config.toml
+Launches the EvalLoop web app against the LLM provider in config.toml
 """
 
 import argparse
@@ -27,10 +27,9 @@ def main() -> None:
     load_dotenv(ROOT / ".env")
     settings = load_settings(args.config)
     calls = CallLog(ROOT / settings.paths.calls_file)
-    controller = Controller(
-        LLMClient(settings.llm, calls), settings.loop, ROOT / settings.paths.run_file, calls
-    )
-    app = create_app(controller, calls)
+    client = LLMClient(settings.llm, calls)
+    controller = Controller(client, settings.loop, ROOT / settings.paths.run_file, calls)
+    app = create_app(controller, calls, client)
     print(f"EvalLoop on http://{settings.server.host}:{settings.server.port}")
     uvicorn.run(app, host=settings.server.host, port=settings.server.port)
 

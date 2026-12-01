@@ -33,28 +33,31 @@ def test_sample_parts_fall_back_to_source_without_render() -> None:
 
 
 def test_judge_marks_missing_keys_unknown() -> None:
-    chat = FakeChat(lambda role, messages, schema: json.dumps({"c1": True, "c2": "yes"}))
+    reply = {"s1": {"c1": True, "c2": "yes"}, "s2": {"c1": False}}
+    chat = FakeChat(lambda role, messages, schema: json.dumps(reply))
     criteria = [Criterion("c1", "must", "a", 1), Criterion("c2", "must", "b", 1)]
-    sample = Sample(id="s1", round=1, text=RED)
-    verdicts = asyncio.run(judge(chat, "p", sample, criteria, LoopSettings(), "svg"))
-    assert verdicts == {"c1": True, "c2": None}
+    samples = [Sample(id="s1", round=1, text=RED), Sample(id="s2", round=1, text=RED)]
+    cells = asyncio.run(judge(chat, "p", samples, criteria, LoopSettings(), "svg"))
+    assert cells == {"c1": {"s1": True, "s2": False}, "c2": {"s1": None, "s2": None}}
 
 
-def test_judge_puts_sample_before_criteria() -> None:
-    chat = FakeChat(lambda role, messages, schema: json.dumps({"c1": True}))
-    sample = Sample(id="s1", round=1, text=RED)
-    asyncio.run(judge(chat, "p", sample, [Criterion("c1", "must", "a", 1)], LoopSettings(), "svg"))
+def test_judge_packs_samples_then_properties() -> None:
+    chat = FakeChat(lambda role, messages, schema: json.dumps({}))
+    samples = [Sample(id="s1", round=1, text=RED), Sample(id="s2", round=1, text=RED)]
+    criteria = [Criterion("c1", "must_not", "a red fill", 1)]
+    asyncio.run(judge(chat, "p", samples, criteria, LoopSettings(), "svg"))
     parts = chat.calls[0][1][0]["content"]
-    assert "SVG source" in parts[1]["text"]
-    assert "c1: Must: a" in parts[-1]["text"]
+    texts = [str(p.get("text", "")) for p in parts]
+    assert texts.index("\ns1:") < texts.index("\ns2:") < len(texts) - 1
+    assert "c1: a red fill" in texts[-1] and "Must not" not in texts[-1]
 
 
 def test_judge_retries_malformed_json_then_fails() -> None:
     chat = FakeChat(lambda role, messages, schema: "not json")
-    sample = Sample(id="s1", round=1, text=RED)
+    samples = [Sample(id="s1", round=1, text=RED)]
     with pytest.raises(LLMError):
         asyncio.run(
-            judge(chat, "p", sample, [Criterion("c1", "must", "a", 1)], LoopSettings(), "svg")
+            judge(chat, "p", samples, [Criterion("c1", "must", "a", 1)], LoopSettings(), "svg")
         )
     assert len(chat.calls) == 3
 
@@ -62,55 +65,14 @@ def test_judge_retries_malformed_json_then_fails() -> None:
 def test_propose_caps_count_and_shows_verdicts() -> None:
     reply = {"criteria": [{"kind": "must", "text": f"thing {i}"} for i in range(5)]}
     chat = FakeChat(lambda role, messages, schema: json.dumps(reply))
-    samples = [Sample(id="s1", round=1, text=RED, verdict=True)]
-    found = asyncio.run(propose(chat, "p", samples, [], LoopSettings(num_new_criteria=2), "svg"))
+    positives = [Sample(id="s1", round=1, text=RED, verdict=True)]
+    rejected = [Sample(id="s2", round=1, text=RED, verdict=False)]
+    settings = LoopSettings(num_new_criteria=2)
+    found = asyncio.run(propose(chat, "p", positives, rejected, [], settings, "svg"))
     assert found == [("must", "thing 0"), ("must", "thing 1")]
     messages: list[Message] = chat.calls[0][1]
-    assert any("ACCEPTED" in str(p.get("text")) for p in messages[0]["content"])
-
-
-@pytest.mark.parametrize(
-    ("verdicts", "guidance"),
-    [
-        ([True, True], "Use explicit prompt requirements visible in the accepted outputs"),
-        (
-            [False, False],
-            "Look for explicit prompt requirements the rejected outputs repeatedly miss",
-        ),
-        ([True, False], "For similar outputs, consider an explicit prompt requirement"),
-    ],
-)
-def test_propose_uses_prompt_requirements_when_verdicts_give_little_contrast(
-    verdicts: list[bool], guidance: str
-) -> None:
-    chat = FakeChat(lambda role, messages, schema: '{"criteria":[]}')
-    samples = [
-        Sample(id=f"s{i}", round=1, text=RED, verdict=value) for i, value in enumerate(verdicts)
-    ]
-    found = asyncio.run(propose(chat, "Draw a red circle", samples, [], LoopSettings(), "svg"))
-    assert found == []
-    assert len(chat.calls) == 1
-    head = chat.calls[0][1][0]["content"][0]["text"]
-    assert f"{sum(verdicts)} accepted and {len(verdicts) - sum(verdicts)} rejected" in head
-    assert guidance in head
-
-
-@pytest.mark.parametrize(
-    "invalid",
-    [{}, {"criteria": 1}, {"criteria": None}, {"criteria": [{"kind": "must", "text": None}]}],
-)
-def test_propose_retries_wrong_json_shape(invalid: dict[str, object]) -> None:
-    replies = iter([invalid, {"criteria": [{"kind": "must", "text": " a red circle "}]}])
-    chat = FakeChat(lambda role, messages, schema: json.dumps(next(replies)))
-    sample = Sample(id="s1", round=1, text=RED, verdict=True)
-    result = asyncio.run(propose(chat, "Draw a red circle", [sample], [], LoopSettings(), "svg"))
-    assert result == [("must", "a red circle")]
-    assert len(chat.calls) == 2
-
-
-def test_propose_rejects_persistently_malformed_criteria() -> None:
-    chat = FakeChat(lambda role, messages, schema: '{"criteria":[{"kind":"must","text":" "}]}')
-    sample = Sample(id="s1", round=1, text=RED, verdict=True)
-    with pytest.raises(LLMError, match="propose reply did not match the required JSON format"):
-        asyncio.run(propose(chat, "Draw a red circle", [sample], [], LoopSettings(), "svg"))
-    assert len(chat.calls) == 3
+    texts = [str(p.get("text")) for p in messages[0]["content"]]
+    assert "\nOutput 1: YES" in texts and "\nOutput 2: NO" in texts
+    assert "what kind of design" in texts[0]
+    asyncio.run(propose(chat, "p", positives, rejected, [], settings, "svg", "fine"))
+    assert "which details they want" in str(chat.calls[1][1][0]["content"][0]["text"])

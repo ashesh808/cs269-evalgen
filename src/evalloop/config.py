@@ -1,7 +1,7 @@
 """
 Loads config.toml into typed settings and defines the loop variables a run can override
 
-The API key comes from the environment as API_KEY, never from the config file
+The provider's key is read from API_KEY in the environment, never from the file
 Loop variables carry their own label, bounds and help so the settings popup is generated from them
 """
 
@@ -10,18 +10,27 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 Value = str | int | float | bool
 
 
+# The environment variable holding the provider's key
+KEY_ENV = "API_KEY"
+
+
+@dataclass(frozen=True)
+class Provider:
+    base_url: str = "https://openrouter.ai/api/v1"
+    style: str = "openrouter"
+    api_key: str = "local"
+
+
 @dataclass(frozen=True)
 class LLMConfig:
-    base_url: str = "https://clank.shitpost.work/v1"
-    timeout: float = 300.0
+    timeout: float = 120.0
     max_retries: int = 2
-    api_key: str = "local"
-    provider: Literal["llama.cpp", "gateway"] = "llama.cpp"
+    provider: Provider = field(default_factory=Provider)
 
 
 @dataclass(frozen=True)
@@ -73,7 +82,12 @@ def knob(
 
 @dataclass(frozen=True)
 class LoopSettings:
-    model: str = knob("glm-5.3-flash", "Model", "Model", "Model id on the configured server.")
+    model: str = knob(
+        "z-ai/glm-5.3-flash",
+        "Model",
+        "Model",
+        "Model id, as the provider lists it.",
+    )
     thinking: bool = knob(False, "Model", "Thinking", "Lets the model reason before answering.")
     draft_temperature: float = knob(
         0.9, "Model", "Draft temperature", "Sampling temperature for drafts.", 0.0, 2.0
@@ -82,10 +96,10 @@ class LoopSettings:
         0.0, "Model", "Judge temperature", "Temperature for proposing and judging.", 0.0, 2.0
     )
     draft_max_tokens: int = knob(
-        6000, "Model", "Draft max tokens", "Longest draft, reasoning included.", 256, 64000
+        3000, "Model", "Draft max tokens", "Longest draft; a cut-off SVG fails.", 256, 64000
     )
     concurrency: int = knob(
-        1,
+        8,
         "Model",
         "Concurrency",
         "Requests in flight; raise it for servers with parallel slots.",
@@ -93,24 +107,73 @@ class LoopSettings:
         16,
     )
     output_format: str = knob(
-        "svg",
-        "Loop",
-        "Output format",
-        "What the drafter produces in new runs.",
-        options=("svg", "text"),
+        "svg", "Loop", "Output format", "What the drafter produces.", options=("svg", "text")
     )
     num_samples: int = knob(8, "Loop", "Samples per round", "Drafts graded each round.", 2, 16)
     num_new_criteria: int = knob(
         3, "Loop", "New criteria per round", "Most criteria proposed each round.", 1, 10
     )
-    min_rounds: int = knob(2, "Loop", "Min rounds", "Rounds before the loop may stop.", 1, 50)
+    coarse_window: int = knob(
+        5,
+        "Loop",
+        "Coarse window",
+        "Rounds a hard no, and any verdict at the coarse level, still counts.",
+        0,
+        50,
+    )
+    fine_window: int = knob(
+        3, "Loop", "Fine window", "Rounds a soft no still counts as a nitpick.", 0, 50
+    )
+    yes_window: int = knob(
+        0,
+        "Loop",
+        "Yes window",
+        "Rounds a soft yes still counts at the fine level; standards rise, so it expires first.",
+        0,
+        50,
+    )
+    tolerance: float = knob(
+        0.0,
+        "Loop",
+        "Tolerance",
+        "Share of soft positives allowed to break a criterion; hard yeses and pins allow none.",
+        0.0,
+        0.5,
+    )
+    min_positives: int = knob(
+        1, "Loop", "Min positives", "Positives in a level needed to add criteria to it.", 1, 50
+    )
+    coarse_support: int = knob(
+        2, "Loop", "Coarse support", "Hard nos a new coarse criterion must explain.", 1, 16
+    )
+    fine_support: int = knob(
+        2, "Loop", "Fine support", "Soft nos a new fine criterion must explain.", 1, 16
+    )
+    filter_extra: int = knob(
+        4,
+        "Loop",
+        "Extra drafts",
+        "Drafts beyond the round size, so ones breaking a criterion can be dropped unseen.",
+        0,
+        16,
+    )
+    probe: bool = knob(
+        True,
+        "Loop",
+        "Probe",
+        "Each round one draft skips one criterion, so a criterion you do not hold can be removed.",
+    )
+    stable_rounds: int = knob(
+        2,
+        "Loop",
+        "Stable rounds r",
+        "A level settles after this many rounds without a change; the run stops when both do.",
+        1,
+        20,
+    )
     max_rounds: int = knob(12, "Loop", "Max rounds", "Rounds after which the loop stops.", 1, 100)
-    judge_batching: str = knob(
-        "sample",
-        "Judge",
-        "Batching",
-        "One call per sample with every criterion, or one call per cell.",
-        options=("sample", "cell"),
+    judge_chunk: int = knob(
+        8, "Judge", "Samples per call", "Samples judged together in one request.", 1, 16
     )
     sample_view: str = knob(
         "image",
@@ -118,27 +181,6 @@ class LoopSettings:
         "SVG shown as",
         "What the proposer and judge see of an SVG sample.",
         options=("source", "image", "both"),
-    )
-    decay: float = knob(
-        0.8, "Scoring", "Decay", "Weight kept per round of age; 1 never forgets.", 0.05, 1.0
-    )
-    accept_violation_weight: float = knob(
-        2.0, "Scoring", "Accepted but violates", "Penalty when an accepted sample breaks c.", 0, 10
-    )
-    reject_follow_weight: float = knob(
-        1.0, "Scoring", "Rejected but follows", "Penalty when a rejected sample follows c.", 0, 10
-    )
-    score_prior: float = knob(
-        1.0, "Scoring", "Prior", "Pseudo-count pulling scores toward 0.5.", 0.01, 10
-    )
-    add_threshold: float = knob(
-        0.6, "Scoring", "Add at", "A proposed criterion is added at this score or above.", 0, 1
-    )
-    remove_threshold: float = knob(
-        0.5, "Scoring", "Remove below", "An active criterion is removed below this score.", 0, 1
-    )
-    stop_threshold: float = knob(
-        0.8, "Scoring", "Stop above", "The loop stops once every criterion scores above it.", 0, 1
     )
 
 
@@ -244,7 +286,7 @@ def load_settings(path: Path) -> Settings:
         path: The config.toml to read.
 
     Returns:
-        The parsed settings, with the API key taken from API_KEY.
+        The parsed settings, with the provider's key read from API_KEY.
 
     Raises:
         TypeError: The file holds a key the settings do not define.
@@ -252,8 +294,9 @@ def load_settings(path: Path) -> Settings:
     """
     raw = tomllib.loads(path.read_text())
     loop = {name: coerce(name, value) for name, value in raw.get("Loop", {}).items()}
+    provider = Provider(**raw.get("Provider", {}), api_key=os.environ.get(KEY_ENV, "local"))
     return Settings(
-        llm=LLMConfig(**raw.get("LLM", {}), api_key=os.environ.get("API_KEY", "local")),
+        llm=LLMConfig(**raw.get("LLM", {}), provider=provider),
         server=ServerConfig(**raw.get("Server", {})),
         paths=PathsConfig(**raw.get("Paths", {})),
         loop=resolve(LoopSettings(), loop),

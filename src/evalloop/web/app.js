@@ -13,6 +13,8 @@ const ICONS = {
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
   next: '<path d="m9 18 6-6-6-6"/>',
+  flag: '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.33 2q2 0 3.67-.67a1 1 0 0 1 1 .2V15a1 1 0 0 1-.4.8A6 6 0 0 1 16 17c-3 0-5-2-7.33-2q-2 0-3.67.67"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
 };
 
 function icon(name, cls = '') {
@@ -21,17 +23,24 @@ function icon(name, cls = '') {
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pct = (x) => (x === null || x === undefined ? 'n/a' : x.toFixed(2));
+// The four verdicts, softest in the middle so the hard ones sit at the edges of the card
+const VERDICTS = [
+  { key: 'hardno', label: 'Hard no', verdict: false, hard: true, keys: 'Shift+&larr;' },
+  { key: 'no', label: 'No', verdict: false, hard: false, keys: '&larr;' },
+  { key: 'yes', label: 'Yes', verdict: true, hard: false, keys: '&rarr;' },
+  { key: 'hardyes', label: 'Hard yes', verdict: true, hard: true, keys: 'Shift+&rarr;' },
+];
+const verdictKey = (s) => (s.verdict === null || s.verdict === undefined ? null : `${s.hard ? 'hard' : ''}${s.verdict ? 'yes' : 'no'}`);
+const verdictLabel = (s) => VERDICTS.find((v) => v.key === verdictKey(s))?.label || '';
 const svgUrl = (text) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
 
-let S = { run: null, busy: false, settings: [] };
+let S = { run: null, busy: false, settings: [], past: [] };
 let index = 0;
 let gradingRound = null;
+let gradeKey = null;
 let leaving = false;
-let submitting = false;
-let retryingCriteria = false;
 let pollTimer = null;
-const rendering = new Map();
+const rendering = new Set();
 
 // ---------- Server ----------
 
@@ -52,30 +61,30 @@ async function api(path, body, method) {
   }
 }
 
-async function act(path, body, method, onError = (message) => toast(message, true)) {
+async function act(path, body, method) {
   try {
     apply(await api(path, body, method));
     return true;
   } catch (error) {
-    onError(error.message);
+    toast(error.message, true);
     return false;
   }
 }
 
 function apply(state) {
-  const previous = S.run;
-  const changedRun = state.run?.created_at !== previous?.created_at;
-  const changedTable = changedRun || state.run?.phase !== previous?.phase
-    || state.run?.round !== previous?.round || state.run?.criteria.length !== previous?.criteria.length
-    || state.busy !== S.busy;
-  if (changedRun) gradingRound = null;
+  const changedRun = state.run?.created_at !== S.run?.created_at;
+  if (changedRun || state.run?.round !== S.run?.round) {
+    gradingRound = null;
+    gradeKey = null;
+    leaving = false;
+  }
+  if (changedRun) rendering.clear();
   S = state;
   render();
-  if (changedTable && $('table-dialog').open) renderTable();
   rasterizeMissing();
   clearTimeout(pollTimer);
   const phase = S.run && S.run.phase;
-  if (S.busy || phase === 'drafting' || phase === 'updating') pollTimer = setTimeout(poll, 800);
+  if (S.busy || phase === 'drafting' || phase === 'updating') pollTimer = setTimeout(poll, 1400);
 }
 
 async function poll() {
@@ -130,27 +139,23 @@ async function rasterize(text, size = 384) {
 
 function rasterizeMissing() {
   const run = S.run;
-  if (!run || run.output_format !== 'svg') return [];
-  return run.samples.filter((s) => !s.error && s.text && !s.has_render).map((s) => {
+  if (!run || run.output_format !== 'svg') return;
+  run.samples.filter((s) => !s.error && s.text && !s.has_render).forEach(async (s) => {
     const key = `${run.created_at}:${s.id}`;
-    const pending = rendering.get(key);
-    if (pending) return pending;
-    const task = (async () => {
-      try {
-        const data = await rasterize(s.text);
-        if (S.run?.created_at !== run.created_at) return;
-        await api('/api/render', { run_created_at: run.created_at, sample_id: s.id, data });
-        if (S.run?.created_at !== run.created_at) return;
-        const sample = S.run.samples.find((current) => current.id === s.id);
-        if (sample) sample.has_render = true;
-      } catch {
-        // The proposer and judge can fall back to SVG source if a render fails.
-      } finally {
-        rendering.delete(key);
-      }
-    })();
-    rendering.set(key, task);
-    return task;
+    if (rendering.has(key)) return;
+    rendering.add(key);
+    try {
+      const data = await rasterize(s.text);
+      if (S.run?.created_at !== run.created_at) return;
+      await api('/api/render', { sample_id: s.id, data, run_created_at: run.created_at });
+      if (S.run?.created_at !== run.created_at) return;
+      const sample = S.run.samples.find((current) => current.id === s.id);
+      if (sample) sample.has_render = true;
+    } catch {
+      // Let judging use SVG source when a browser preview cannot be uploaded.
+    } finally {
+      rendering.delete(key);
+    }
   });
 }
 
@@ -224,8 +229,9 @@ function renderStatus() {
   const run = S.run;
   const el = $('status');
   if (!run) { el.innerHTML = ''; return; }
-  const active = run.criteria.filter((c) => c.status === 'active').length;
-  const parts = [`<span>Round <b>${run.round}</b></span>`, `<span><b>${active}</b> active criteria</span>`];
+  const live = run.criteria.filter((c) => c.status === 'active');
+  const fine = live.filter((c) => c.level === 'fine').length;
+  const parts = [`<span>Run <b>#${run.number}</b>, round <b>${run.round}</b></span>`, `<span><b>${live.length - fine}</b> coarse, <b>${fine}</b> fine criteria</span>`];
   const p = run.progress || {};
   if (p.label) {
     const share = p.total ? (100 * p.done) / p.total : 0;
@@ -233,7 +239,16 @@ function renderStatus() {
   } else if (run.phase === 'grading') {
     const drafted = currentDrafted();
     parts.push(`<span><b>${drafted.filter((s) => s.verdict !== null).length}</b> of ${drafted.length} graded</span>`);
-  } else if (run.phase === 'converged') {
+  }
+  if (run.round > 1 || run.criteria.length) {
+    const r = setting('stable_rounds');
+    parts.push(
+      `<span title="Hard nos no coarse criterion explains"><b>${run.unexplained.length}</b> hard nos open</span>`,
+      `<span title="Soft nos no criterion explains"><b>${run.nitpicks.length}</b> nitpicks open</span>`,
+      `<span title="Rounds each level has gone without a change">coarse <b>${Math.min(run.stable, r)}</b>/${r}, fine <b>${Math.min(run.stable_fine, r)}</b>/${r}</span>`,
+    );
+  }
+  if (run.phase === 'converged') {
     const capped = run.events.some((e) => e.kind === 'max_rounds' && e.round === run.round);
     parts.push(`<span><b>${capped ? 'Round limit' : 'Converged'}</b></span>`);
   }
@@ -244,7 +259,7 @@ function renderStatus() {
 
 function currentDrafted() {
   const run = S.run;
-  return run ? run.samples.filter((s) => s.round === run.round && !s.error) : [];
+  return run ? run.samples.filter((s) => s.round === run.round && s.ready) : [];
 }
 
 function sampleView(sample, cls = '') {
@@ -260,8 +275,9 @@ function render() {
   const run = S.run;
   const prompt = $('prompt');
   if (run && !prompt.value && document.activeElement !== prompt) { prompt.value = run.prompt; prompt.grow(); renderBar(); }
-  if (!run) return renderIntro();
-  const views = { drafting: renderDrafting, grading: renderGrade, updating: renderUpdating, converged: renderResult, stopped: renderStopped, error: renderStopped };
+  if (!run) { gradeKey = null; return renderIntro(); }
+  if (!['drafting', 'grading'].includes(run.phase)) gradeKey = null;
+  const views = { ended: renderResult, drafting: currentDrafted().length ? renderGrade : renderDrafting, grading: renderGrade, updating: renderUpdating, converged: renderResult, stopped: renderStopped, error: renderStopped };
   (views[run.phase] || renderIntro)();
 }
 
@@ -280,14 +296,8 @@ function renderIntro() {
 
 function renderDrafting() {
   const run = S.run;
-  const samples = run.samples.filter((s) => s.round === run.round);
-  const total = Math.max(samples.length, (run.progress && run.progress.total) || 0);
-  const tiles = samples.map((s) => {
-    if (s.error) return `<div class="slot failed">${esc(s.error)}</div>`;
-    if (!s.text) return '<div class="slot pending"></div>';
-    return sampleView(s);
-  });
-  while (tiles.length < total) tiles.push('<div class="slot pending"></div>');
+  const tiles = currentDrafted().map((s) => sampleView(s));
+  while (tiles.length < setting('num_samples')) tiles.push('<div class="slot pending"></div>');
   $('view').innerHTML = `<section class="screen"><div class="grid">${tiles.join('')}</div></section>`;
 }
 
@@ -300,12 +310,25 @@ function renderGrade() {
   }
   index = Math.min(index, drafted.length - 1);
   const sample = drafted[index];
-  const done = drafted.every((s) => s.verdict !== null);
+  const pending = run.phase === 'drafting' ? Math.max(0, setting('num_samples') - drafted.length) : 0;
+  const done = run.phase === 'grading' && drafted.every((s) => s.verdict !== null);
+  // Polling re-renders while drafts stream in, so skip when nothing on the card changed
+  const key = JSON.stringify([run.round, run.phase, index, pending, drafted.map((s) => [s.id, s.verdict, s.hard, s.pinned])]);
+  if (key === gradeKey && document.querySelector('.grade')) return;
+  gradeKey = key;
   const dots = drafted.map((s, i) => {
     const cls = s.verdict === true ? ' yes' : s.verdict === false ? ' no' : '';
-    return `<button class="dot${cls}${i === index ? ' current' : ''}" data-i="${i}" aria-label="Draft ${i + 1}"></button>`;
-  }).join('');
-  const stamp = sample.verdict === null ? '' : `<span class="stamp ${sample.verdict ? 'yes' : 'no'}">${sample.verdict ? 'Accepted' : 'Rejected'}</span>`;
+    return `<button class="dot${cls}${s.hard ? ' hard' : ''}${i === index ? ' current' : ''}" data-i="${i}" aria-label="Draft ${i + 1}"></button>`;
+  }).join('') + '<span class="dot pending"></span>'.repeat(pending);
+  const waiting = pending && drafted.every((s) => s.verdict !== null) ? `<span class="muted small">${pending} still drafting</span>` : '';
+  const stamp = sample.verdict === null ? '' : `<span class="stamp ${sample.verdict ? 'yes' : 'no'}${sample.hard ? ' hard' : ''}">${verdictLabel(sample)}</span>`;
+  const pin = `<button class="pin-toggle${sample.pinned ? ' on' : ''}" id="pin" title="${sample.pinned ? 'Pinned: its verdict never expires. Click to unpin' : 'Pin: keep its verdict for the whole run'}" ${sample.verdict === null ? 'disabled' : ''}>${icon('pin')}</button>`;
+  const now = verdictKey(sample);
+  const verdictButton = (v) => `<button class="btn verdict ${v.key}${v.key === now ? ' active' : ''}" data-grade="${v.key}">${v.label} <span class="kbd">${v.keys}</span></button>`;
+  const buttons = VERDICTS.map(verdictButton).join('');
+  const side = `
+    <button class="side-btn back" id="prev" title="Back to the previous draft (Backspace)" aria-label="Back" ${index === 0 ? 'disabled' : ''}>${icon('back')}</button>
+    <button class="side-btn done" id="done" title="Done: end the run" aria-label="Done, end the run">${icon('flag')}</button>`;
 
   $('view').innerHTML = `
     <section class="screen grade">
@@ -316,20 +339,22 @@ function renderGrade() {
       <div class="stage" id="stage">
         ${sampleView(sample, 'card enter')}
         ${stamp}
+        ${pin}
       </div>
-      <div class="choice">
-        <button class="btn no${sample.verdict === false ? ' active' : ''}" data-grade="no">${icon('x')} Reject <span class="kbd">&larr;</span></button>
-        <button class="btn yes${sample.verdict === true ? ' active' : ''}" data-grade="yes">${icon('check')} Accept <span class="kbd">&rarr;</span></button>
-      </div>
+      <div class="grade-actions"><span></span><div class="choice six">${buttons}</div><div class="side">${side}</div></div>
       <div class="grade-foot">
-        <button class="btn ghost" id="prev" ${index === 0 ? 'disabled' : ''}>${icon('back')} Back</button>
-        ${done ? `<button class="btn primary" id="submit">Update criteria <span class="kbd">&#9166;</span></button>` : ''}
+        ${done ? `<button class="btn primary" id="submit">Update criteria <span class="kbd">&#9166;</span></button>` : waiting}
       </div>
     </section>`;
 
-  $('view').querySelectorAll('[data-grade]').forEach((b) => b.addEventListener('click', () => choose(b.dataset.grade === 'yes')));
+  $('view').querySelectorAll('[data-grade]').forEach((b) => b.addEventListener('click', () => {
+    const v = VERDICTS.find((x) => x.key === b.dataset.grade);
+    choose(v.verdict, v.hard);
+  }));
+  $('pin').addEventListener('click', () => togglePin(sample));
   $('view').querySelectorAll('.dot').forEach((d) => d.addEventListener('click', () => jump(Number(d.dataset.i))));
   $('prev').addEventListener('click', () => jump(index - 1));
+  $('done').addEventListener('click', openEnd);
   $('submit')?.addEventListener('click', submit);
   swipe($('stage'));
 }
@@ -338,16 +363,29 @@ function leave(direction, then) {
   const card = document.querySelector('.card');
   if (!card) return then();
   leaving = true;
+  const { created_at, round } = S.run;
   card.classList.remove('enter');
   card.classList.add(`out-${direction}`);
-  setTimeout(() => { leaving = false; then(); }, 200);
+  setTimeout(() => {
+    if (S.run?.created_at !== created_at || S.run.round !== round) return;
+    leaving = false;
+    then();
+  }, 200);
 }
 
-async function choose(accepted) {
-  if (leaving || !S.run || S.run.phase !== 'grading') return;
+async function togglePin(sample) {
+  if (await act('/api/pin', { sample_id: sample.id, pinned: !sample.pinned })) {
+    toast(sample.pinned ? `${sample.id} unpinned` : `${sample.id} pinned for the whole run`);
+  }
+}
+
+async function choose(accepted, hard = false) {
+  if (leaving || !S.run || !['drafting', 'grading'].includes(S.run.phase)) return;
+  const { created_at, round } = S.run;
   const drafted = currentDrafted();
   const sample = drafted[index];
   sample.verdict = accepted;
+  sample.hard = hard;
   leave(accepted ? 'right' : 'left', () => {
     const next = drafted.findIndex((s, i) => i > index && s.verdict === null);
     const wrap = drafted.findIndex((s) => s.verdict === null);
@@ -355,7 +393,9 @@ async function choose(accepted) {
     render();
   });
   try {
-    S = await api('/api/grade', { sample_id: sample.id, verdict: accepted });
+    const state = await api('/api/grade', { sample_id: sample.id, verdict: accepted, hard });
+    if (S.run?.created_at !== created_at || S.run.round !== round) return;
+    S = state;
     if (!leaving) render();
   } catch (error) {
     toast(error.message, true);
@@ -369,18 +409,8 @@ function jump(target) {
   leave('back', () => { index = target; render(); });
 }
 
-async function submit() {
-  const run = S.run;
-  if (submitting || run?.phase !== 'grading' || !currentDrafted().every((s) => s.verdict !== null)) return;
-  submitting = true;
-  try {
-    if (setting('sample_view') !== 'source') await Promise.all(rasterizeMissing());
-    if (S.run?.created_at === run.created_at && S.run.phase === 'grading' && S.run.round === run.round) {
-      await act('/api/submit', {});
-    }
-  } finally {
-    submitting = false;
-  }
+function submit() {
+  if (S.run.phase === 'grading' && currentDrafted().every((s) => s.verdict !== null)) act('/api/submit', {});
 }
 
 function swipe(stage) {
@@ -390,7 +420,8 @@ function swipe(stage) {
     if (start === null) return;
     const dx = e.clientX - start;
     start = null;
-    if (Math.abs(dx) > 60) choose(dx > 0);
+    // A long swipe is a hard verdict
+    if (Math.abs(dx) > 60) choose(dx > 0, Math.abs(dx) > Math.min(220, stage.clientWidth * 0.45));
   });
   stage.addEventListener('pointercancel', () => { start = null; });
 }
@@ -413,37 +444,56 @@ function renderStopped() {
   const banner = run.phase === 'error'
     ? `<div class="banner error">${esc((run.error || 'Something failed').replace(/\.+$/, ''))}. Press run to retry.</div>`
     : `<div class="banner">Stopped while ${what}. Press run to resume.</div>`;
-  const samples = run.samples.filter((s) => s.round === run.round);
-  const tiles = samples.map((s) => (s.error ? `<div class="slot failed">${esc(s.error)}</div>` : s.text ? sampleView(s) : '<div class="slot pending"></div>'));
+  const tiles = currentDrafted().map((s) => sampleView(s));
   $('view').innerHTML = `<section class="screen">${banner}<div class="grid">${tiles.join('')}</div></section>`;
 }
 
+function latest(c) {
+  return c.history.length ? c.history[c.history.length - 1] : null;
+}
+
+function kindLabel(c) {
+  return `${c.level === 'fine' ? 'Fine' : 'Coarse'} ${c.kind === 'must' ? 'must' : 'must not'}`;
+}
+
+function counts(c) {
+  const h = latest(c);
+  return h ? `explains ${h.explains}/${h.negatives} rejected, breaks ${h.violations}/${h.positives} accepted` : '';
+}
+
 function criterionRows(criteria) {
-  const threshold = setting('stop_threshold');
   return criteria.map((c) => `
     <div class="row">
-      <span class="chip ${c.kind}">${c.kind === 'must' ? 'Must' : 'Must not'}</span>
+      <span class="chip ${c.kind}">${kindLabel(c)}</span>
       <div class="row-body">
         <span>${esc(c.text)}</span>
-        <div class="bar-line"><span style="width:${(c.score || 0) * 100}%"></span><i style="left:${threshold * 100}%"></i></div>
+        <span class="muted small">${c.source === 'user' ? 'from your note' : counts(c)}</span>
       </div>
-      <div class="row-pct">${pct(c.score)}</div>
+      <div class="row-pct">r${c.added_round}</div>
     </div>`).join('');
 }
 
 function renderResult() {
   const run = S.run;
-  const active = run.criteria.filter((c) => c.status === 'active').sort((a, b) => (b.score || 0) - (a.score || 0));
+  const active = run.criteria.filter((c) => c.status === 'active').sort((a, b) => (a.added_round || 0) - (b.added_round || 0));
   const capped = run.events.some((e) => e.kind === 'max_rounds' && e.round === run.round);
+  const ended = run.phase === 'ended';
   const last = run.samples.filter((s) => s.round === run.round && s.usable);
   const thumbs = last.map((s) => sampleView(s, s.verdict ? 'yes' : 'no')).join('');
+  const title = ended ? `Run #${run.number} ended: converged` : capped ? 'Stopped at the round limit' : 'Both levels settled';
+  const sub = ended
+    ? (run.ending.note ? `Your note: &ldquo;${esc(run.ending.note)}&rdquo;` : 'Ended without a note.')
+    : 'Press run to keep judging, Done to end the run with a note, or export it.';
+  const earlier = S.past.length
+    ? `<div class="section-title">Earlier runs</div><ul class="past">${S.past.map((p) => `<li><b>#${p.number}</b>, ${p.rounds} rounds, ended as not converging${p.ending && p.ending.note ? `: &ldquo;${esc(p.ending.note)}&rdquo;` : ''}</li>`).join('')}</ul>`
+    : '';
   $('view').innerHTML = `
     <section class="screen">
       <div class="box">
         <div class="result-head">
           <div>
-            <h3>${capped ? 'Stopped at the round limit' : 'Your criteria converged'}</h3>
-            <p class="muted small">Press run to keep judging, or export the run.</p>
+            <h3>${title}</h3>
+            <p class="muted small">${sub}</p>
           </div>
           <div class="score">
             <div class="score-num">${run.round}</div>
@@ -451,10 +501,13 @@ function renderResult() {
           </div>
         </div>
         <div class="rows">${active.length ? criterionRows(active) : '<p class="empty">No criterion survived.</p>'}</div>
+        ${ended ? '' : '<div class="result-actions"><button class="btn verdict done" id="done">Done, end the run</button></div>'}
+        ${earlier}
         <div class="section-title">Last round</div>
         <div class="thumbs">${thumbs}</div>
       </div>
     </section>`;
+  $('done')?.addEventListener('click', openEnd);
 }
 
 // ---------- Criteria table ----------
@@ -464,184 +517,269 @@ function setting(name) {
   return row ? (row.value ?? row.default) : null;
 }
 
-async function retryCriteria() {
-  if (retryingCriteria) return;
-  retryingCriteria = true;
-  renderTable();
-  let errorMessage = '';
-  try {
-    await act('/api/criteria/retry', {}, 'POST', (message) => { errorMessage = message; });
-  } finally {
-    retryingCriteria = false;
-    if ($('table-dialog').open) {
-      renderTable();
-      if (errorMessage) $('criteria-empty-message')?.replaceChildren(errorMessage);
-    } else if (errorMessage) {
-      toast(errorMessage, true);
-    }
-  }
+// The table dialog has two views, remembered per browser: criteria x samples, or rounds x samples
+let tableView = 'criteria';
+try { tableView = localStorage.getItem('evalloop-table-view') || 'criteria'; } catch (error) { /* storage blocked */ }
+
+function setTableView(view) {
+  tableView = view;
+  try { localStorage.setItem('evalloop-table-view', view); } catch (error) { /* storage blocked */ }
+  openTable();
 }
 
-function renderTable() {
+function openTable() {
   const run = S.run;
   const body = $('table-body');
-  if (!run || !run.criteria.length) {
-    const earlierGrades = run?.samples.some((s) => s.usable && s.round < run.round);
-    const submitted = earlierGrades || run?.events.some((e) => e.kind === 'graded');
-    const canRetry = earlierGrades && run.phase === 'grading' && !S.busy && !retryingCriteria;
-    let message = 'Grade the drafts, then select Update criteria.';
-    if (retryingCriteria || run?.phase === 'updating') {
-      message = 'Updating criteria from your grades…';
-    } else if (run?.phase === 'error' && run.resume_phase === 'updating') {
-      message = 'The criteria update failed. Close this table and select Run to retry.';
-    } else if (submitted) {
-      message = 'The submitted grades didn’t yield any criteria.';
-    }
-    body.innerHTML = `
-      <div class="empty criteria-empty">
-        <p id="criteria-empty-message" role="status">${message}</p>
-        ${canRetry ? '<button class="btn ghost" type="button" id="retry-criteria">Retry from earlier grades</button>' : ''}
-      </div>`;
-    $('retry-criteria')?.addEventListener('click', retryCriteria);
+  document.querySelectorAll('#table-dialog [data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === tableView)));
+  if (tableView === 'samples') {
+    renderSamplesView(run, body);
+  } else if (!run || !run.criteria.length) {
+    body.innerHTML = '<p class="empty">No criteria yet. They appear after the first round is graded.</p>';
   } else {
-    const order = { active: 0, removed: 1, dropped: 2 };
-    const criteria = [...run.criteria].sort((a, b) => order[a.status] - order[b.status] || (b.score || 0) - (a.score || 0));
+    const order = { active: 0, pending: 1, removed: 2, dropped: 3 };
+    const criteria = [...run.criteria].sort((a, b) => order[a.status] - order[b.status] || a.proposed_round - b.proposed_round);
     const samples = run.samples.filter((s) => s.usable);
+    const oldest = run.round - setting('coarse_window');
     const head = samples.map((s) => {
       const cls = s.verdict ? 'yes' : 'no';
       const face = run.output_format === 'svg' ? `<div class="mini tile ${cls}"><img src="${svgUrl(s.text)}" alt=""></div>` : `<div class="mini ${cls}">${esc(s.id)}</div>`;
-      return `<th class="sample" title="${esc(s.id)}, round ${s.round}, ${s.verdict ? 'accepted' : 'rejected'}">${face}<span class="round-tag">r${s.round}</span></th>`;
+      const inside = s.pinned || s.round >= oldest;
+      const open = run.phase !== 'updating';
+      const title = `${s.id}, round ${s.round}, ${verdictLabel(s).toLowerCase()}${s.pinned ? ', pinned' : ''}${open ? ', click to change' : ''}${inside ? '' : ', outside the window'}`;
+      const tag = s.hard ? `<span class="pin-tag ${s.verdict ? 'yes' : 'no'}">${verdictLabel(s).toLowerCase()}</span>` : `<span class="round-tag">r${s.round}</span>`;
+      const pinBox = `<button type="button" class="pin-check${s.pinned ? ' on' : ''}" data-pin="${esc(s.id)}" title="${s.pinned ? 'Pinned, click to unpin' : 'Pin: keep this verdict for the whole run'}" ${open ? '' : 'disabled'}>${icon('pin')}</button>`;
+      return `<th class="sample${open ? ' flip' : ''}${inside ? '' : ' stale'}${s.hard ? ' hard' : ''}" data-sample="${esc(s.id)}" title="${esc(title)}">${face}${tag}${pinBox}</th>`;
     }).join('');
     const rows = criteria.map((c) => {
       const column = run.cells[c.id] || {};
       const cells = samples.map((s) => {
         if (!(s.id in column)) return '<td class="cell u">&middot;</td>';
-        const v = column[s.id];
-        return v === null ? '<td class="cell u" title="judge failed">?</td>' : `<td class="cell ${v ? 'y' : 'n'}">${v ? '&#10003;' : '&#10007;'}</td>`;
+        if (column[s.id] === null) return '<td class="cell u" title="judge failed">?</td>';
+        const v = c.kind === 'must' ? column[s.id] : !column[s.id];
+        return `<td class="cell ${v ? 'y' : 'n'}">${v ? '&#10003;' : '&#10007;'}</td>`;
       }).join('');
-      const life = c.status === 'active' ? `added r${c.added_round}` : c.status === 'removed' ? `r${c.added_round} to r${c.removed_round}` : `dropped r${c.proposed_round}`;
+      const life = c.status === 'active' ? `added r${c.added_round}, probed ${c.probes}x` : c.status === 'removed' ? `r${c.added_round} to r${c.removed_round}` : `dropped r${c.proposed_round}: ${esc(c.reason || '')}`;
       return `<tr class="${c.status === 'active' ? '' : 'retired'}">
-        <td class="sticky"><span class="chip ${c.kind}">${c.kind === 'must' ? 'Must' : 'Must not'}</span></td>
+        <td class="sticky"><span class="chip ${c.kind}">${kindLabel(c)}</span></td>
         <td class="text">${esc(c.text)}</td>
         <td><span class="chip ${c.status === 'active' ? 'active' : ''}">${c.status}</span></td>
         <td class="muted">${life}</td>
-        <td class="num">${pct(c.score)}</td>
+        <td class="muted">${counts(c)}</td>
         ${cells}
       </tr>`;
     }).join('');
     body.innerHTML = `
       <table class="ctable">
-        <thead><tr><th class="sticky">Kind</th><th>Criterion</th><th>Status</th><th>Life</th><th class="num">Score</th>${head}</tr></thead>
+        <thead><tr><th class="sticky">Kind</th><th>Criterion</th><th>Status</th><th>Life</th><th>Window</th>${head}</tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <p class="muted small" style="margin-top:0.75rem">&#10003; follows, &#10007; violates, &middot; not judged, ? judge failed. Sample borders show your verdict.</p>`;
+      <p class="muted small" style="margin-top:0.75rem">&#10003; follows, &#10007; breaks, &middot; not judged, ? judge failed. Sample borders show your verdict. Click a sample to change its verdict, and its pin to keep that verdict for the whole run. A hard no must be explained by a coarse criterion, a no by a fine one; no criterion may break a hard or pinned yes, and the drafter sees those as examples. Changes count from the next update. Window counts are from the last update.</p>`;
   }
-  $('table-title').textContent = run ? `Criteria table, round ${run.round}` : 'Criteria table';
+  body.querySelectorAll('th.flip').forEach((th) => th.addEventListener('click', (e) => { e.stopPropagation(); verdictMenu(th); }));
+  body.querySelectorAll('[data-pin]').forEach((b) => b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const sample = S.run.samples.find((s) => s.id === b.dataset.pin);
+    if (await act('/api/pin', { sample_id: sample.id, pinned: !sample.pinned })) openTable();
+  }));
+  body.querySelectorAll('[data-pick]').forEach((el) => el.addEventListener('click', (e) => { e.stopPropagation(); verdictMenu(el); }));
+  $('table-title').textContent = run ? `Round ${run.round}` : 'Criteria table';
+  if (!$('table-dialog').open) $('table-dialog').showModal();
 }
 
-function openTable() {
-  renderTable();
-  $('table-dialog').showModal();
+function renderSamplesView(run, body) {
+  const shown = run ? run.samples.filter((s) => s.ready) : [];
+  if (!shown.length) {
+    body.innerHTML = '<p class="empty">No samples yet.</p>';
+    return;
+  }
+  const oldest = run.round - setting('coarse_window');
+  const open = run.phase !== 'updating';
+  const rounds = [...new Set(shown.map((s) => s.round))].sort((a, b) => a - b);
+  const rows = rounds.map((r) => {
+    const own = shown.filter((s) => s.round === r);
+    const count = (key) => own.filter((s) => verdictKey(s) === key).length;
+    const tally = VERDICTS.map((v) => `<span class="tally ${v.key}" title="${v.label}">${count(v.key)}</span>`).join('');
+    const tiles = own.map((s) => {
+      const key = verdictKey(s) || 'none';
+      const inside = s.pinned || s.round >= oldest;
+      const face = run.output_format === 'svg' ? `<img src="${svgUrl(s.text)}" alt="">` : `<span class="snippet">${esc(s.text.slice(0, 160))}</span>`;
+      const title = `${s.id}, round ${s.round}, ${verdictLabel(s).toLowerCase() || 'not graded'}${s.pinned ? ', pinned' : ''}${s.probe ? `, probe of ${s.probe}` : ''}${open ? ', click to change' : ''}`;
+      const pinBox = `<button type="button" class="pin-check tile-pin${s.pinned ? ' on' : ''}" data-pin="${esc(s.id)}" title="${s.pinned ? 'Pinned, click to unpin' : 'Pin: keep this verdict for the whole run'}" ${open && s.verdict !== null ? '' : 'disabled'}>${icon('pin')}</button>`;
+      return `<div class="evo-tile v-${key}${inside ? '' : ' stale'}${open && s.verdict !== null ? ' flip' : ''}" ${open && s.verdict !== null ? `data-pick data-sample="${esc(s.id)}"` : ''} title="${esc(title)}">${face}${pinBox}</div>`;
+    }).join('');
+    return `<div class="evo-row"><div class="evo-label"><b>r${r}</b><div class="tallies">${tally}</div></div><div class="evo-tiles">${tiles}</div></div>`;
+  }).join('');
+  const columns = Math.max(...rounds.map((r) => shown.filter((s) => s.round === r).length));
+  body.innerHTML = `<div class="evo" style="--columns:${columns}">${rows}</div>`;
+}
+
+function closeMenu() {
+  document.querySelectorAll('.verdict-menu').forEach((m) => m.remove());
+}
+
+// A small menu at the clicked sample; outside the window only the hard verdicts apply
+function verdictMenu(th) {
+  closeMenu();
+  const run = S.run;
+  const sample = run.samples.find((s) => s.id === th.dataset.sample);
+  if (!sample) return;
+  const inside = sample.pinned || sample.round >= run.round - setting('coarse_window');
+  const now = verdictKey(sample);
+  const menu = document.createElement('div');
+  menu.className = 'verdict-menu';
+  menu.innerHTML = VERDICTS.map((v) => {
+    return `<button type="button" class="${v.key}${v.key === now ? ' active' : ''}" data-key="${v.key}" ${inside ? '' : 'disabled title="Outside the window; pin it first to bring it back"'}>${v.label}</button>`;
+  }).join('');
+  const box = th.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - 240))}px`;
+  menu.style.top = `${box.bottom + 4}px`;
+  $('table-dialog').appendChild(menu);
+  menu.querySelectorAll('button').forEach((b) => b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const v = VERDICTS.find((x) => x.key === b.dataset.key);
+    closeMenu();
+    if (v.key === now) return;
+    if (await act('/api/grade', { sample_id: sample.id, verdict: v.verdict, hard: v.hard })) {
+      openTable();
+      toast(`${sample.id} is now ${v.label.toLowerCase()}`);
+    }
+  }));
+}
+
+document.addEventListener('click', closeMenu);
+
+// ---------- End run ----------
+
+function openEnd() {
+  if (!S.run || S.run.phase === 'ended') return;
+  $('end-status').textContent = '';
+  $('end-submit').disabled = false;
+  syncEnd();
+  $('end-dialog').showModal();
+  $('end-note').focus();
+}
+
+function syncEnd() {
+  const outcome = new FormData($('end-form')).get('outcome');
+  $('end-submit').textContent = outcome === 'diverged' ? `End and start run #${S.run.number + 1}` : 'End run';
+}
+
+function setupEnd() {
+  $('end-form').addEventListener('change', syncEnd);
+  $('end-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const outcome = new FormData($('end-form')).get('outcome');
+    const note = $('end-note').value;
+    $('end-submit').disabled = true;
+    $('end-status').textContent = note.trim() ? 'Turning your note into criteria...' : 'Ending...';
+    if (await act('/api/end', { outcome, note })) {
+      $('end-dialog').close();
+      $('end-note').value = '';
+      toast(outcome === 'diverged' ? `Run #${S.run.number} started` : 'Run ended');
+    } else {
+      $('end-submit').disabled = false;
+      $('end-status').textContent = '';
+    }
+  });
 }
 
 // ---------- Settings ----------
 
-let gatewayCatalog = null;
+let models = null;
 
-function setupModelPicker() {
-  const input = $('f-model');
-  const toggle = $('model-browse');
-  const panel = $('model-picker');
-  const search = $('model-search');
-  const results = $('model-results');
-  const status = $('model-status');
-  const help = $('model-help');
-  let models = [];
-
-  function updateHelp() {
-    const model = models.find(({ id }) => id === (input.value.trim() || input.placeholder));
-    help.textContent = model && !model.vision
-      ? 'For SVG runs with this model, set Judge → SVG shown as to source.'
-      : 'Enter a model ID in the form provider/model-name, or browse the Gateway catalog.';
+// Every provider's models, fetched once per page and offered as a searchable list
+async function loadModels() {
+  if (models) return models;
+  try {
+    models = await api('/api/models');
+  } catch (error) {
+    models = [];
   }
+  return models;
+}
 
-  function renderMatches() {
-    const terms = search.value.trim().toLowerCase().split(/\s+/);
-    const current = input.value.trim() || input.placeholder;
-    const matches = models.filter((model) => {
-      const text = `${model.name} ${model.id}`.toLowerCase();
-      return terms.every((term) => text.includes(term));
-    });
-    status.textContent = matches.length ? '' : 'No models match this search.';
-    results.innerHTML = matches.map((model) => `
-      <li><button type="button" data-model-id="${esc(model.id)}" aria-pressed="${model.id === current}">
-        <span class="model-name">${esc(model.name)}</span>
-        <code>${esc(model.id)}</code>
-        <span class="model-support">${model.vision ? 'Image input' : 'Text input'}</span>
-      </button></li>`).join('');
-  }
+function modelInput(row, name, value) {
+  const failed = (models || []).some((m) => m.error);
+  const note = failed ? '<small class="error-text">Could not list the provider\'s models</small>' : '';
+  return `<div class="combo">
+    <input id="${name}" name="${row.name}" type="text" role="combobox" aria-expanded="false" aria-controls="model-menu" aria-autocomplete="list" autocomplete="off" spellcheck="false" value="${esc(value)}" placeholder="${esc(row.default)}">
+    <ul class="combo-menu" id="model-menu" role="listbox" hidden></ul>
+  </div>${note}`;
+}
 
-  function closePicker() {
-    panel.hidden = true;
-    toggle.setAttribute('aria-expanded', 'false');
-  }
+const COMBO_LIMIT = 200;
 
-  toggle.addEventListener('click', async () => {
-    if (!panel.hidden) {
-      closePicker();
-      return;
-    }
-    panel.hidden = false;
-    toggle.setAttribute('aria-expanded', 'true');
-    search.focus();
-    if (!gatewayCatalog) {
-      gatewayCatalog = api('/api/models').catch((error) => {
-        gatewayCatalog = null;
-        throw error;
-      });
-    }
-    status.textContent = 'Loading Gateway models…';
-    try {
-      ({ models } = await gatewayCatalog);
-      renderMatches();
-      updateHelp();
-    } catch {
-      status.textContent = 'The catalog is unavailable. You can still enter a model ID.';
-    }
-  });
+// A searchable model list: every word typed must appear in the id, and focus alone lists everything
+function setupModelCombo(input) {
+  const menu = $('model-menu');
+  const ids = (models || []).filter((m) => m.id);
+  let shown = [];
+  let active = -1;
+  let typed = false;
 
-  search.addEventListener('input', () => { if (models.length) renderMatches(); });
-  search.addEventListener('keydown', (event) => {
-    const first = results.querySelector('button');
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      first?.click();
-    } else if (event.key === 'ArrowDown' && first) {
-      event.preventDefault();
-      first.focus();
-    }
-  });
-  panel.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      closePicker();
-      toggle.focus();
-    }
-  });
-  results.addEventListener('click', (event) => {
-    const choice = event.target.closest('button[data-model-id]');
-    if (!choice) return;
-    input.value = choice.dataset.modelId;
+  const close = () => { menu.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; };
+  const pick = (id) => {
+    input.value = id;
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    closePicker();
-    input.focus();
+    typed = false;
+    close();
+  };
+  const highlight = (i) => {
+    active = i;
+    menu.querySelectorAll('li[data-id]').forEach((li, j) => li.classList.toggle('active', j === i));
+    const li = menu.querySelectorAll('li[data-id]')[i];
+    if (li) li.scrollIntoView({ block: 'nearest' });
+  };
+  const open = () => {
+    const words = typed ? input.value.toLowerCase().split(/\s+/).filter(Boolean) : [];
+    const current = input.value || input.placeholder;
+    shown = ids.filter((m) => words.every((w) => m.id.toLowerCase().includes(w)));
+    // Before any typing, the model in use leads the list
+    if (!typed) shown.sort((a, b) => (b.id === current) - (a.id === current));
+    const rows = shown.slice(0, COMBO_LIMIT).map((m) => {
+      const tag = m.image === false ? '<span class="combo-tag">text only</span>' : '';
+      const mark = m.id === current ? ' current' : '';
+      return `<li role="option" data-id="${esc(m.id)}" class="${mark}"><span class="combo-id">${esc(m.id)}</span>${tag}</li>`;
+    });
+    const more = shown.length > COMBO_LIMIT ? `<li class="combo-more">${shown.length - COMBO_LIMIT} more, type to narrow</li>` : '';
+    const empty = ids.length ? 'No model matches' : 'The provider listed no models';
+    menu.innerHTML = rows.join('') + more || `<li class="combo-more">${empty}</li>`;
+    menu.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    const at = shown.slice(0, COMBO_LIMIT).findIndex((m) => m.id === current);
+    highlight(typed ? (shown.length ? 0 : -1) : at);
+  };
+
+  input.addEventListener('focus', () => { typed = false; open(); });
+  input.addEventListener('click', () => { if (menu.hidden) open(); });
+  input.addEventListener('input', (e) => { if (e.isTrusted) { typed = true; open(); } });
+  input.addEventListener('blur', close);
+  menu.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const li = e.target.closest('li[data-id]');
+    if (li) pick(li.dataset.id);
   });
-  input.addEventListener('input', updateHelp);
+  input.addEventListener('keydown', (e) => {
+    const count = Math.min(shown.length, COMBO_LIMIT);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (menu.hidden) { open(); return; }
+      if (count) highlight((active + (e.key === 'ArrowDown' ? 1 : count - 1)) % count);
+    } else if (e.key === 'Enter' && !menu.hidden) {
+      e.preventDefault();
+      if (active >= 0) pick(shown[active].id); else close();
+    } else if (e.key === 'Escape' && !menu.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  });
 }
 
 function fieldInput(row) {
   const name = `f-${row.name}`;
   const value = row.value ?? '';
+  if (row.name === 'model') return modelInput(row, name, value);
   if (row.type === 'bool' || row.options.length) {
     const options = row.type === 'bool' ? ['true', 'false'] : row.options;
     const opts = options.map((o) => `<option value="${o}" ${String(value) === o ? 'selected' : ''}>${o}</option>`).join('');
@@ -650,20 +788,11 @@ function fieldInput(row) {
   const type = row.type === 'str' ? 'text' : 'number';
   const step = row.type === 'int' ? '1' : 'any';
   const bounds = `${row.low !== null ? `min="${row.low}"` : ''} ${row.high !== null ? `max="${row.high}"` : ''}`;
-  const input = `<input id="${name}" name="${row.name}" type="${type}" step="${step}" ${bounds} value="${esc(value)}" placeholder="${esc(row.default)}">`;
-  if (row.name !== 'model' || S.model_catalog !== 'gateway') return input;
-  return `<div class="model-control">
-    ${input}
-    <button type="button" class="btn ghost model-toggle" id="model-browse" aria-expanded="false" aria-controls="model-picker">Browse models</button>
-  </div>
-  <div class="model-picker" id="model-picker" hidden>
-    <input id="model-search" type="search" aria-label="Search Gateway models" placeholder="Search by name or ID" autocomplete="off">
-    <div id="model-status" role="status"></div>
-    <ul id="model-results" aria-label="Gateway model results"></ul>
-  </div>`;
+  return `<input id="${name}" name="${row.name}" type="${type}" step="${step}" ${bounds} value="${esc(value)}" placeholder="${esc(row.default)}">`;
 }
 
-function openSettings() {
+async function openSettings() {
+  await loadModels();
   const groups = {};
   S.settings.forEach((row) => { (groups[row.group] = groups[row.group] || []).push(row); });
   $('settings-body').innerHTML = Object.entries(groups).map(([group, rows]) => `
@@ -673,15 +802,14 @@ function openSettings() {
         <div class="field${row.value !== null ? ' set' : ''}">
           <label for="f-${row.name}">${esc(row.label)}</label>
           ${fieldInput(row)}
-          ${row.name === 'model' && S.model_catalog === 'gateway'
-            ? '<small id="model-help">Enter a model ID in the form provider/model-name, or browse the Gateway catalog.</small>'
-            : `<small>${esc(row.help)}</small>`}
+          <small>${esc(row.help)}</small>
         </div>`).join('')}
     </div>`).join('');
-  $('settings-body').querySelectorAll('input[name], select[name]').forEach((el) => el.addEventListener('input', () => {
+  $('settings-body').querySelectorAll('input, select').forEach((el) => el.addEventListener('input', () => {
     el.closest('.field').classList.toggle('set', el.value !== '');
   }));
-  if ($('model-browse')) setupModelPicker();
+  const model = $('settings-body').querySelector('[role="combobox"]');
+  if (model) setupModelCombo(model);
   $('settings-dialog').showModal();
 }
 
@@ -689,10 +817,7 @@ function setupSettings() {
   $('settings-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const values = {};
-    $('settings-body').querySelectorAll('input[name], select[name]').forEach((el) => {
-      const value = el.name === 'model' ? el.value.trim() : el.value;
-      values[el.name] = value === '' ? null : value;
-    });
+    $('settings-body').querySelectorAll('input, select').forEach((el) => { values[el.name] = el.value === '' ? null : el.value; });
     if (await act('/api/settings', { values }, 'PUT')) {
       $('settings-dialog').close();
       toast('Settings saved');
@@ -706,15 +831,19 @@ function setupSettings() {
 // ---------- Keys ----------
 
 document.addEventListener('keydown', (e) => {
-  if (!S.run || S.run.phase !== 'grading' || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!S.run || !['drafting', 'grading'].includes(S.run.phase) || e.metaKey || e.ctrlKey || e.altKey) return;
   if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.matches('textarea, input, select'))) return;
   const key = e.key.toLowerCase();
-  if (key === 'arrowright' || key === 'y') { e.preventDefault(); choose(true); }
-  else if (key === 'arrowleft' || key === 'n') { e.preventDefault(); choose(false); }
+  if (key === 'arrowright' || key === 'y') { e.preventDefault(); choose(true, e.shiftKey); }
+  else if (key === 'arrowleft' || key === 'n') { e.preventDefault(); choose(false, e.shiftKey); }
+  else if (['1', '2', '3', '4'].includes(key)) { e.preventDefault(); const v = VERDICTS[Number(key) - 1]; choose(v.verdict, v.hard); }
+  else if (key === 'p') { e.preventDefault(); const s = currentDrafted()[index]; if (s && s.verdict !== null) togglePin(s); }
   else if (key === 'backspace' || key === 'arrowup') { e.preventDefault(); jump(index - 1); }
   else if (key === 'enter') { e.preventDefault(); submit(); }
 });
 
+document.querySelectorAll('#table-dialog [data-view]').forEach((b) => b.addEventListener('click', () => setTableView(b.dataset.view)));
 setupBar();
 setupSettings();
+setupEnd();
 poll();

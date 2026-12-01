@@ -1,20 +1,25 @@
-# LLM server; the key lives in .env as API_KEY
+# Request limits shared by every provider
 [LLM]
-base_url = "https://clank.shitpost.work/v1"
-timeout = 300.0 # seconds per call, drafts with thinking on can take minutes
+timeout = 120.0 # seconds per call
 max_retries = 2
+
+# One OpenAI-compatible endpoint, its key is API_KEY in .env
+# style sets how thinking is toggled: openrouter, llamacpp, or openai for no switch
+[Provider]
+base_url = "https://openrouter.ai/api/v1"
+style = "openrouter"
 
 # Web app
 [Server]
 host = "127.0.0.1"
-port = 8269
+port = 8270
 
 # Run state and the LLM call log, both under the gitignored data/
 [Paths]
 run_file = "data/run.json"
 calls_file = "data/calls.jsonl"
 
-# Loop defaults; the settings popup overrides these per run, see src/evalloop/config.py for all
+# Loop defaults; the settings popup overrides these per run
 [Loop]
-model = "glm-5.3-flash"
+model = "z-ai/glm-5.3-flash"
 thinking = false

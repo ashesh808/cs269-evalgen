@@ -32,7 +32,7 @@ def test_draft_then_judge_an_svg() -> None:
         assert text.startswith("<svg")
         sample = Sample(id="s1", round=1, text=text)
         criteria = [Criterion("c1", "must_not", "any lettering or text", 1)]
-        verdicts = await judge(client, prompt, sample, criteria, loop, "svg")
-        assert isinstance(verdicts["c1"], bool)
+        cells = await judge(client, prompt, [sample], criteria, loop, "svg")
+        assert isinstance(cells["c1"]["s1"], bool)
 
     asyncio.run(scenario())

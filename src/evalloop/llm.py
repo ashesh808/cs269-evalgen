@@ -1,8 +1,7 @@
 """
-Talks to an OpenAI-compatible chat server with thinking toggled and optional JSON-schema replies
+Talks to OpenAI-compatible chat servers with thinking toggled and optional JSON-schema replies
 
-Empty replies are retried as the local and remote llama.cpp servers both return them at random
-Every call is handed to a logger with images replaced by a placeholder, so the log stays small
+Empty replies are retried as the llama.cpp servers return them at random
 """
 
 import asyncio
@@ -21,6 +20,12 @@ from evalloop.gateway import GatewayCatalogError, GatewayModel, gateway_models
 Message = dict[str, Any]
 CallLogger = Callable[[dict[str, object]], None]
 
+# An empty reply is retried this many times before the call fails
+EMPTY_RETRIES = 3
+
+# Model lists change rarely, so a listing is reused for this many seconds
+CATALOG_TTL = 600.0
+
 
 class CallHistory(Protocol):
     def clear(self) -> None: ...
@@ -28,8 +33,24 @@ class CallHistory(Protocol):
     def read(self) -> str: ...
 
 
-# An empty reply is retried this many times before the call fails
-EMPTY_RETRIES = 3
+def style_body(style: str, thinking: bool) -> dict[str, object]:
+    """
+    The request fields that toggle thinking on one kind of server
+
+    Args:
+        style: llamacpp, openrouter, or openai for servers with no switch.
+        thinking: Whether the model may reason before answering.
+
+    Returns:
+        Extra body fields for the chat request.
+    """
+    if style == "llamacpp":
+        return {"chat_template_kwargs": {"enable_thinking": thinking}}
+    if style == "openrouter":
+        # Some endpoints refuse to disable reasoning, minimal effort spends no reasoning tokens
+        effort = {"enabled": True} if thinking else {"effort": "minimal", "exclude": True}
+        return {"reasoning": effort, "provider": {"sort": "throughput"}}
+    return {}
 
 
 class LLMError(RuntimeError):
@@ -47,7 +68,7 @@ def _gateway_reasoning(model: GatewayModel | None, thinking: bool) -> dict[str, 
         return None
 
     efforts = model["reasoning_efforts"]
-    # GLM's catalog lists enabled efforts, while Gateway also accepts "none" to disable it.
+    # GLM's catalog describes enabled efforts, and the Gateway also accepts "none".
     if not thinking and ("none" in efforts or model["id"] == "zai/glm-5.3-flash"):
         return {"effort": "none"}
     if model["reasoning_toggle"] and (not efforts or not thinking):
@@ -125,25 +146,56 @@ class CallLog:
 
 class LLMClient:
     """
-    Chat client that caps requests in flight and logs every call
+    Chat client over the configured provider that caps requests in flight and logs every call
     """
 
     def __init__(self, config: LLMConfig, log: CallLogger | None = None) -> None:
+        self.provider = config.provider
         self._client = AsyncOpenAI(
-            base_url=config.base_url,
-            api_key=config.api_key,
+            base_url=config.provider.base_url,
+            api_key=config.provider.api_key,
             timeout=config.timeout,
             max_retries=config.max_retries,
         )
-        self._provider = config.provider
         self._log = log
         self._limit: tuple[int, asyncio.Semaphore] | None = None
+        self._catalog: tuple[float, list[dict[str, object]]] | None = None
 
     def _gate(self, concurrency: int) -> asyncio.Semaphore:
         """Rebuild the semaphore only when the concurrency setting changes."""
         if self._limit is None or self._limit[0] != concurrency:
             self._limit = (concurrency, asyncio.Semaphore(concurrency))
         return self._limit[1]
+
+    async def models(self) -> list[dict[str, object]]:
+        """
+        Lists provider models for drafting and judging
+
+        Returns:
+            Rows of id and whether the model takes images, None when unknown. Gateway rows
+            include a display name. Returns one error row when the catalog is unavailable.
+        """
+        if self.provider.style == "gateway":
+            try:
+                models = await gateway_models()
+            except GatewayCatalogError as error:
+                return [{"id": "", "image": None, "error": str(error)}]
+            return [{"id": m["id"], "image": m["vision"], "name": m["name"]} for m in models]
+        if self._catalog is not None and time.time() - self._catalog[0] < CATALOG_TTL:
+            return self._catalog[1]
+        try:
+            page = await self._client.models.list()
+        except APIError as error:
+            return [{"id": "", "image": None, "error": str(error)}]
+        rows: list[dict[str, object]] = []
+        for item in page.data:
+            extra = item.model_extra or {}
+            modalities = (extra.get("architecture") or {}).get("input_modalities")
+            image = None if modalities is None else "image" in modalities
+            rows.append({"id": item.id, "image": image})
+        rows.sort(key=lambda r: str(r["id"]))
+        self._catalog = (time.time(), rows)
+        return rows
 
     async def chat(
         self,
@@ -174,10 +226,10 @@ class LLMClient:
             The reply content, never empty.
 
         Raises:
-            LLMError: The server failed, or every attempt came back empty.
+            LLMError: The server failed, or every reply came back empty.
         """
         sampling: _SamplingOptions = {"temperature": temperature}
-        if self._provider == "gateway":
+        if self.provider.style == "gateway":
             try:
                 catalog = await gateway_models()
             except GatewayCatalogError:
@@ -201,7 +253,7 @@ class LLMClient:
             ):
                 sampling = {}
         else:
-            extra = {"chat_template_kwargs": {"enable_thinking": thinking}}
+            extra = style_body(self.provider.style, thinking)
         if schema is not None:
             extra["response_format"] = {
                 "type": "json_schema",

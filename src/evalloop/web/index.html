@@ -4,12 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>EvalLoop</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
 </head>
 <body>
   <header class="hero">
-    <h1>EvalLoop</h1>
+    <h1><img class="logo" src="logo.svg" alt="">EvalLoop</h1>
     <h2>Judge drafts until your criteria settle</h2>
   </header>
 
@@ -32,6 +33,10 @@
   <dialog id="table-dialog" class="dialog wide">
     <div class="dialog-head">
       <span class="box-title" id="table-title">Criteria table</span>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-view="criteria">Criteria</button>
+        <button type="button" role="tab" data-view="samples">Samples</button>
+      </div>
       <button class="icon-btn" data-close title="Close" aria-label="Close"></button>
     </div>
     <div class="dialog-body" id="table-body"></div>
@@ -52,6 +57,35 @@
       </div>
     </form>
   </dialog>
+
+  <dialog id="end-dialog" class="dialog">
+    <form method="dialog" id="end-form">
+      <div class="dialog-head">
+        <span class="box-title">What made you stop?</span>
+        <button class="icon-btn" data-close type="button" title="Close" aria-label="Close"></button>
+      </div>
+      <div class="dialog-body end-body">
+        <label class="end-choice converged">
+          <input type="radio" name="outcome" value="converged" checked>
+          <span><b>Converged</b><small>It is where I want it, only nitpicks are left. The run ends here, and your note becomes its last criteria.</small></span>
+        </label>
+        <label class="end-choice diverged">
+          <input type="radio" name="outcome" value="diverged">
+          <span><b>Not converging</b><small>It is going somewhere I dislike. This run is kept, and a new one starts over, guided by your note.</small></span>
+        </label>
+        <label class="end-note" for="end-note">Why did you stop?</label>
+        <textarea id="end-note" rows="4" placeholder="Converged: what is left to fix. Not converging: what to aim for instead."></textarea>
+      </div>
+      <div class="dialog-foot">
+        <span class="muted small" id="end-status"></span>
+        <span class="grow"></span>
+        <button class="btn ghost" type="button" data-close>Cancel</button>
+        <button class="btn primary" type="submit" id="end-submit">End run</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="site-foot">Site's logo designed by EvalLoop</footer>
 
   <div class="toast" id="toast" role="status"></div>
   <noscript><p class="note">EvalLoop needs JavaScript.</p></noscript>

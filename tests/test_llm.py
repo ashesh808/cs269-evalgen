@@ -6,13 +6,26 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from openai.types.chat import ChatCompletion
 
-from evalloop.config import LLMConfig
+from evalloop.config import LLMConfig, Provider
 from evalloop.gateway import GatewayCatalogError, GatewayModel
-from evalloop.llm import LLMClient, Message
+from evalloop.llm import LLMClient, Message, style_body
+
+
+def test_style_body_toggles_thinking_per_server() -> None:
+    assert style_body("llamacpp", False) == {"chat_template_kwargs": {"enable_thinking": False}}
+    assert style_body("openrouter", True)["reasoning"] == {"enabled": True}
+    assert style_body("openrouter", False)["reasoning"] == {"effort": "minimal", "exclude": True}
+    assert style_body("openai", False) == {}
+
+
+def test_client_takes_the_configured_provider() -> None:
+    provider = Provider(base_url="http://127.0.0.1:9/v1", style="llamacpp", api_key="k")
+    client = LLMClient(LLMConfig(provider=provider))
+    assert client.provider == provider
 
 
 def test_retries_completion_with_no_choices() -> None:
-    client = LLMClient(LLMConfig())
+    client = LLMClient(LLMConfig(provider=Provider(style="llamacpp")))
     empty = ChatCompletion(
         id="empty", choices=[], created=0, model="test", object="chat.completion"
     )
@@ -73,7 +86,8 @@ def test_gateway_uses_model_capabilities_with_images_and_schema(
     expected_reasoning: dict[str, str | bool] | None,
     expected_temperature: float | None,
 ) -> None:
-    client = LLMClient(LLMConfig(base_url="https://ai-gateway.vercel.sh/v1", provider="gateway"))
+    provider = Provider(base_url="https://ai-gateway.vercel.sh/v1", style="gateway")
+    client = LLMClient(LLMConfig(provider=provider))
     messages: list[Message] = [
         {
             "role": "user",
@@ -155,3 +169,21 @@ def test_gateway_uses_model_capabilities_with_images_and_schema(
         extra_body=extra,
         **expected_options,
     )
+
+
+def test_gateway_catalog_uses_existing_model_response_shape() -> None:
+    model: GatewayModel = {
+        "id": "provider/model",
+        "name": "Example model",
+        "reasoning": False,
+        "reasoning_efforts": (),
+        "reasoning_toggle": False,
+        "temperature": True,
+        "vision": True,
+        "max_tokens": None,
+    }
+    client = LLMClient(LLMConfig(provider=Provider(style="gateway")))
+    with patch("evalloop.llm.gateway_models", AsyncMock(return_value=(model,))):
+        assert asyncio.run(client.models()) == [
+            {"id": "provider/model", "image": True, "name": "Example model"}
+        ]

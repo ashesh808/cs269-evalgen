@@ -1,6 +1,7 @@
 """
 Holds one run: its samples, criteria and the samples x criteria table of judge verdicts
 
+A cell records whether a sample has a criterion's property, so must and must_not share one table
 Criteria are never deleted, a removed or dropped one keeps its column so the table stays auditable
 """
 
@@ -10,8 +11,10 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 Kind = Literal["must", "must_not"]
-Status = Literal["active", "removed", "dropped"]
-Phase = Literal["drafting", "grading", "updating", "converged", "stopped", "error"]
+Level = Literal["coarse", "fine"]
+Status = Literal["active", "removed", "dropped", "pending"]
+Phase = Literal["drafting", "grading", "updating", "converged", "stopped", "error", "ended"]
+Source = Literal["loop", "user"]
 
 # Phases with work in flight, which a server restart cannot resume mid-way
 BUSY: tuple[str, ...] = ("drafting", "updating")
@@ -27,11 +30,21 @@ class Sample:
     graded_at: float | None = None
     render: str | None = None
     created_at: float = field(default_factory=time.time)
+    ready: bool = False
+    hard: bool = False
+    pinned: bool = False
+    filtered: list[str] = field(default_factory=list)
+    probe: str | None = None
+
+    @property
+    def strong(self) -> bool:
+        """A hard yes or a pinned yes, which no criterion may break."""
+        return bool(self.verdict) and (self.hard or self.pinned)
 
     @property
     def usable(self) -> bool:
-        """A sample counts once it drafted cleanly and has a verdict."""
-        return self.error is None and self.verdict is not None
+        """A sample counts once it was shown to the human and has a verdict."""
+        return self.error is None and self.ready and self.verdict is not None
 
 
 @dataclass
@@ -41,18 +54,22 @@ class Criterion:
     text: str
     proposed_round: int
     status: Status = "active"
+    level: Level = "coarse"
+    source: Source = "loop"
     added_round: int | None = None
     removed_round: int | None = None
-    scores: list[dict[str, float | int]] = field(default_factory=list)
+    reason: str | None = None
+    probes: int = 0
+    history: list[dict[str, int]] = field(default_factory=list)
 
     @property
-    def score(self) -> float | None:
-        """The latest score, None before the first update."""
-        return float(self.scores[-1]["score"]) if self.scores else None
+    def broken(self) -> bool:
+        """Whether a positive broke it, which rules it out while that positive still counts."""
+        return self.status == "removed" or self.reason == "an accepted sample breaks it"
 
     @property
     def label(self) -> str:
-        """The criterion as the drafter and judge read it."""
+        """The criterion as the drafter reads it."""
         return f"{'Must' if self.kind == 'must' else 'Must not'}: {self.text}"
 
 
@@ -60,6 +77,7 @@ class Criterion:
 class Run:
     prompt: str
     output_format: str
+    number: int = 1
     round: int = 1
     phase: Phase = "drafting"
     resume_phase: Phase | None = None
@@ -69,10 +87,14 @@ class Run:
     events: list[dict[str, object]] = field(default_factory=list)
     progress: dict[str, object] = field(default_factory=dict)
     error: str | None = None
+    stable: int = 0
+    stable_fine: int = 0
+    ending: dict[str, object] = field(default_factory=dict)
+    unexplained: list[str] = field(default_factory=list)
+    nitpicks: list[str] = field(default_factory=list)
     next_sample: int = 0
     next_criterion: int = 0
     created_at: float = field(default_factory=time.time)
-    criteria_only: bool = False
 
     def round_samples(self, round_: int | None = None) -> list[Sample]:
         """
@@ -87,9 +109,48 @@ class Run:
         target = self.round if round_ is None else round_
         return [sample for sample in self.samples if sample.round == target]
 
-    def active(self) -> list[Criterion]:
-        """The criteria the drafter currently follows."""
-        return [criterion for criterion in self.criteria if criterion.status == "active"]
+    def evidence(
+        self, level: Level, k_coarse: int, k_fine: int, k_yes: int
+    ) -> tuple[list[Sample], list[Sample]]:
+        """
+        Splits the graded samples into one level's positives and negatives, each inside its window
+
+        At the coarse level only a hard no is negative, since a soft no says the design is the
+        right kind; the fine level ignores hard nos, as the coarse level explains them
+        A standard only tightens, so at the fine level every yes, hard or soft, expires first; a
+        hard yes is the best so far, not the best for good, and only a pin never expires
+
+        Args:
+            level: coarse or fine.
+            k_coarse: Rounds any coarse verdict still counts.
+            k_fine: Rounds a soft no still counts at the fine level.
+            k_yes: Rounds a yes or hard yes still counts at the fine level.
+
+        Returns:
+            The positives and the negatives, newest first.
+        """
+
+        def keep(sample: Sample, k: int) -> bool:
+            return sample.pinned or sample.round >= self.round - k
+
+        graded = sorted(
+            (s for s in self.samples if s.usable),
+            key=lambda s: (s.round, s.created_at),
+            reverse=True,
+        )
+        if level == "coarse":
+            positives = [s for s in graded if (s.verdict or not s.hard) and keep(s, k_coarse)]
+            negatives = [s for s in graded if not s.verdict and s.hard and keep(s, k_coarse)]
+            return positives, negatives
+        positives = [s for s in graded if s.verdict and keep(s, k_yes)]
+        negatives = [s for s in graded if not s.verdict and not s.hard and keep(s, k_fine)]
+        return positives, negatives
+
+    def active(self, level: Level | None = None) -> list[Criterion]:
+        """The criteria the drafter currently follows, of one level or both."""
+        return [
+            c for c in self.criteria if c.status == "active" and (level is None or c.level == level)
+        ]
 
     def sample(self, sample_id: str) -> Sample:
         """
@@ -133,7 +194,7 @@ class Run:
             renders: Whether to include the PNG renders, which dominate the size.
 
         Returns:
-            The run as a dict, with each criterion's latest score added.
+            The run as a dict.
         """
         data = dataclasses.asdict(self)
         for sample, raw in zip(self.samples, data["samples"], strict=True):
@@ -141,8 +202,6 @@ class Run:
             if not renders:
                 raw["render"] = None
                 raw["has_render"] = sample.render is not None
-        for criterion, raw in zip(self.criteria, data["criteria"], strict=True):
-            raw["score"] = criterion.score
         return data
 
 
@@ -159,10 +218,15 @@ def from_dict(data: dict[str, object]) -> Run:
     raw = dict(data)
     sample_keys = {f.name for f in dataclasses.fields(Sample)}
     criterion_keys = {f.name for f in dataclasses.fields(Criterion)}
-    samples = [
-        Sample(**{k: v for k, v in item.items() if k in sample_keys})
-        for item in raw.pop("samples", [])  # type: ignore[union-attr]
-    ]
+    samples = []
+    for item in raw.pop("samples", []):  # type: ignore[union-attr]
+        sample = Sample(**{k: v for k, v in item.items() if k in sample_keys})
+        # Runs saved before filtering showed every clean draft, and a pin there was a hard verdict
+        if "ready" not in item:
+            sample.ready = sample.error is None and bool(sample.text)
+        if "hard" not in item:
+            sample.hard = sample.pinned
+        samples.append(sample)
     criteria = [
         Criterion(**{k: v for k, v in item.items() if k in criterion_keys})
         for item in raw.pop("criteria", [])  # type: ignore[union-attr]
