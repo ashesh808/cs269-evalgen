@@ -11,7 +11,14 @@ import re
 from evalloop.config import LoopSettings
 from evalloop.llm import Chat, LLMError, Message
 from evalloop.prompts import render
-from evalloop.state import Criterion, Kind, Sample
+from evalloop.scenario import (
+    MAX_TITLE_WORDS,
+    MAX_VISIBLE_WORDS,
+    ScenarioError,
+    parse_group,
+    reply_schema,
+)
+from evalloop.state import Criterion, Kind, Sample, Scenario
 
 SVG = re.compile(r"<svg\b.*?</svg>", re.S | re.I)
 
@@ -51,15 +58,6 @@ DECISION_KINDS: tuple[str, ...] = (
 
 class DraftError(RuntimeError):
     """The drafter's reply held no usable output"""
-
-
-class PartialDraft(DraftError):
-    """A scenario reply that parsed but lacks a part, kept so it can be inspected, never graded"""
-
-    def __init__(self, message: str, situation: str, decision: str) -> None:
-        super().__init__(message)
-        self.situation = situation
-        self.decision = decision
 
 
 def extract(reply: str, output_format: str) -> str:
@@ -156,27 +154,23 @@ def rating(sample: Sample) -> str:
     return f"{'STRONGLY ' if sample.hard else ''}{'AGREE' if sample.verdict else 'DISAGREE'}"
 
 
-SCENARIO_SCHEMA: dict[str, object] = {
-    "type": "object",
-    "properties": {"situation": {"type": "string"}, "decision": {"type": "string"}},
-    "required": ["situation", "decision"],
-    "additionalProperties": False,
-}
+# Rounds up to this one start from a bare baseline with one trade-off; later ones add context
+EARLY_ROUNDS = 2
 
 
-async def generate_decision(
+async def generate_scenarios(
     chat: Chat,
     prompt: str,
     criteria: list[Criterion],
     agreed: list[Sample],
     disagreed: list[Sample],
     s: LoopSettings,
-    position: int,
-    total: int,
-    offset: int = 0,
-) -> tuple[str, str]:
+    size: int,
+    spot: int,
+    round_: int,
+) -> list[Scenario]:
     """
-    Generates one hypothetical situation and the decision an agent makes in it
+    Generates one family of nearby compact scenarios: a baseline and size - 1 one-change variants
 
     No criterion filters the result; the criteria only tell the generator what to test
 
@@ -187,20 +181,24 @@ async def generate_decision(
         agreed: Prior agreed samples, already bounded, shown to avoid repeats.
         disagreed: Prior disagreed samples, already bounded.
         s: The scenario role's settings.
-        position: This scenario's place in the round, starting at 1.
-        total: The round size.
-        offset: Rotates which aspect and decision kind each position explores, by round.
+        size: Cards in the family, the baseline included; 1 asks for no variants.
+        spot: Rotates which aspect and decision kind this family explores.
+        round_: The round, which sets how rich the baseline's context may be.
 
     Returns:
-        The situation and the decision.
+        The validated cards, baseline first.
 
     Raises:
         LLMError: The server failed or the reply never parsed.
-        PartialDraft: The reply lacks the situation or the decision.
+        DraftError: The family broke the scenario contract and is discarded whole.
     """
-    spot = position - 1 + offset
     messages: list[Message] = [
-        {"role": "system", "content": render("decision_generate_system")},
+        {
+            "role": "system",
+            "content": render(
+                "decision_generate_system", max_title=MAX_TITLE_WORDS, max_words=MAX_VISIBLE_WORDS
+            ),
+        },
         {
             "role": "user",
             "content": render(
@@ -209,8 +207,9 @@ async def generate_decision(
                 criteria=criteria,
                 agreed=[{"rating": rating(x), "text": x.text} for x in agreed],
                 disagreed=[{"rating": rating(x), "text": x.text} for x in disagreed],
-                position=position,
-                total=total,
+                size=size,
+                variants=size - 1,
+                early=round_ <= EARLY_ROUNDS,
                 aspect=ASPECTS[spot % len(ASPECTS)],
                 decision_kind=DECISION_KINDS[spot % len(DECISION_KINDS)],
             ),
@@ -219,20 +218,16 @@ async def generate_decision(
     parsed = await ask_json(
         chat,
         messages,
-        SCENARIO_SCHEMA,
+        reply_schema(size),
         "scenario",
         s,
         temperature=s.draft_temperature,
         max_tokens=s.draft_max_tokens,
     )
-    situation_value = parsed.get("situation")
-    decision_value = parsed.get("decision")
-    situation = situation_value.strip() if isinstance(situation_value, str) else ""
-    decision = decision_value.strip() if isinstance(decision_value, str) else ""
-    if not situation or not decision:
-        missing = "situation" if not situation else "decision"
-        raise PartialDraft(f"scenario reply has no {missing}", situation, decision)
-    return situation, decision
+    try:
+        return parse_group(parsed, size)
+    except ScenarioError as error:
+        raise DraftError(f"scenario reply rejected: {error}") from error
 
 
 async def ask_json(

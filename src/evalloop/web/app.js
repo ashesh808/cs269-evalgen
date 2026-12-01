@@ -101,6 +101,7 @@ function apply(state) {
   const mode = state.mode || 'design';
   const changedMode = mode !== S.mode;
   const changedRun = changedMode || state.run?.created_at !== S.run?.created_at;
+  const selected = mode === 'decision' && !leaving ? currentDrafted()[index]?.id : undefined;
   if (changedMode) {
     document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
     closeMenu();
@@ -117,6 +118,7 @@ function apply(state) {
   if (changedRun) rendering.clear();
   stateLoaded = true;
   S = { ...state, mode };
+  if (!changedRun && gradingRound === S.run?.round) keepDecisionSelected(selected);
   render();
   rasterizeMissing();
   clearTimeout(pollTimer);
@@ -345,8 +347,49 @@ function currentDrafted() {
   return run ? run.samples.filter((s) => s.round === run.round && s.ready) : [];
 }
 
+function keepDecisionSelected(sampleId) {
+  if (!sampleId) return;
+  const selected = currentDrafted().findIndex((sample) => sample.id === sampleId);
+  if (selected !== -1) index = selected;
+}
+
+function decisionOptions(options) {
+  if (!options.length) return '';
+  return `<table class="decision-options">
+    <caption>Available options</caption>
+    <thead><tr><td></td>${options.map((option) => `<th scope="col">${esc(option.label)}</th>`).join('')}</tr></thead>
+    <tbody>${options[0].facts.map(({ label }, i) => `<tr>
+      <th scope="row">${esc(label)}</th>
+      ${options.map((option) => `<td>${esc(option.facts[i]?.value ?? '—')}</td>`).join('')}
+    </tr>`).join('')}</tbody>
+  </table>`;
+}
+
+function compactDecision(sample, cls) {
+  const { title, facts, options, unknown, action, detail } = sample.scenario;
+  return `<div class="decision-card decision-compact ${cls}">
+    <section class="decision-situation">
+      <h2>${esc(title)}</h2>
+      ${facts.length ? `<dl class="decision-facts">${facts.map(({ label, value }) => `<div>
+        <dt>${esc(label)}</dt><dd>${esc(value)}</dd>
+      </div>`).join('')}</dl>` : ''}
+      ${decisionOptions(options)}
+      ${unknown ? `<p class="decision-unknown"><strong>Unknown</strong> ${esc(unknown)}</p>` : ''}
+    </section>
+    <section class="decision-proposal">
+      <h3>Proposed decision</h3>
+      <p class="decision-action">${esc(action)}</p>
+      ${detail ? `<details class="decision-detail" data-sample="${esc(sample.id)}">
+        <summary>Action details</summary>
+        <p>${esc(detail)}</p>
+      </details>` : ''}
+    </section>
+  </div>`;
+}
+
 function sampleView(sample, cls = '') {
   if (decisionMode()) {
+    if (sample.scenario?.title && sample.scenario?.action) return compactDecision(sample, cls);
     return `<div class="decision-card ${cls}">
       <section class="decision-situation">
         <h3>Situation</h3>
@@ -421,15 +464,20 @@ function renderGrade() {
   index = Math.min(index, drafted.length - 1);
   const sample = drafted[index];
   const decision = decisionMode();
-  const pending = run.phase === 'drafting' ? Math.max(0, setting('num_samples') - drafted.length) : 0;
+  const total = (decision && run.progress?.total) || setting('num_samples');
+  const pending = run.phase === 'drafting' ? Math.max(0, total - drafted.length) : 0;
   const done = run.phase === 'grading' && drafted.every((s) => s.verdict !== null);
   // Polling re-renders while drafts stream in, so skip when nothing on the card changed
   const key = JSON.stringify([run.round, run.phase, index, pending, drafted.map((s) => [s.id, s.verdict, s.hard, s.pinned])]);
   if (key === gradeKey && document.querySelector('.grade')) return;
   gradeKey = key;
+  const disclosure = $('stage')?.querySelector('.decision-detail');
+  const sameDetail = disclosure?.dataset.sample === sample.id;
+  const detailOpen = sameDetail && disclosure.open;
+  const detailFocused = sameDetail && document.activeElement === disclosure.querySelector('summary');
   const dots = drafted.map((s, i) => {
     const cls = s.verdict === true ? ' yes' : s.verdict === false ? ' no' : '';
-    return `<button class="dot${cls}${s.hard ? ' hard' : ''}${i === index ? ' current' : ''}" data-i="${i}" aria-label="${decision ? 'Scenario' : 'Draft'} ${i + 1}" ${i === index ? 'aria-current="true"' : ''}></button>`;
+    return `<button class="dot${cls}${s.hard ? ' hard' : ''}${i === index ? ' current' : ''}" data-i="${i}" aria-label="${decision ? 'Decision' : 'Draft'} ${i + 1}" ${i === index ? 'aria-current="true"' : ''}></button>`;
   }).join('') + '<span class="dot pending"></span>'.repeat(pending);
   const waiting = pending && drafted.every((s) => s.verdict !== null) ? `<span class="muted small">${pending} still ${decision ? 'generating' : 'drafting'}</span>` : '';
   const stamp = decision || sample.verdict === null ? '' : `<span class="stamp ${sample.verdict ? 'yes' : 'no'}${sample.hard ? ' hard' : ''}">${verdictLabel(sample)}</span>`;
@@ -444,7 +492,9 @@ function renderGrade() {
   $('view').innerHTML = `
     <section class="screen grade${decision ? ' decision-grade' : ''}">
       <div class="grade-top">
-        <div class="grade-meta"><span>Round <b>${run.round}</b></span><span>${index + 1} / ${drafted.length}</span></div>
+        <div class="grade-meta">${decision
+          ? `<span>Round <b>${run.round}</b> · Decision <b>${index + 1} of ${drafted.length + pending}</b></span>`
+          : `<span>Round <b>${run.round}</b></span><span>${index + 1} / ${drafted.length}</span>`}</div>
         <div class="dots">${dots}</div>
       </div>
       <div class="stage" id="stage">
@@ -469,6 +519,9 @@ function renderGrade() {
   $('done').addEventListener('click', openEnd);
   $('submit')?.addEventListener('click', submit);
   swipe($('stage'));
+  const newDisclosure = $('stage').querySelector('.decision-detail');
+  if (newDisclosure && detailOpen) newDisclosure.open = true;
+  if (newDisclosure && detailFocused) newDisclosure.querySelector('summary').focus({ preventScroll: true });
 }
 
 function leave(direction, then) {
@@ -499,8 +552,10 @@ async function choose(accepted, hard = false) {
   sample.verdict = accepted;
   sample.hard = hard;
   leave(accepted ? 'right' : 'left', () => {
-    const next = drafted.findIndex((s, i) => i > index && s.verdict === null);
-    const wrap = drafted.findIndex((s) => s.verdict === null);
+    if (decisionMode()) keepDecisionSelected(sample.id);
+    const available = decisionMode() ? currentDrafted() : drafted;
+    const next = available.findIndex((s, i) => i > index && s.verdict === null);
+    const wrap = available.findIndex((s) => s.id !== sample.id && s.verdict === null);
     index = next !== -1 ? next : wrap !== -1 ? wrap : index;
     render();
   });
@@ -508,7 +563,9 @@ async function choose(accepted, hard = false) {
   try {
     const state = await api('/api/grade', { sample_id: sample.id, verdict: accepted, hard });
     if (S.run?.created_at !== created_at || S.run.round !== round) return;
+    const selected = decisionMode() && !leaving ? currentDrafted()[index]?.id : undefined;
     S = { ...state, mode: state.mode || S.mode };
+    keepDecisionSelected(selected);
     if (!leaving) render();
   } catch (error) {
     toast(error.message, true);
@@ -521,7 +578,11 @@ async function choose(accepted, hard = false) {
 function jump(target) {
   const drafted = currentDrafted();
   if (leaving || target < 0 || target >= drafted.length || target === index) return;
-  leave('back', () => { index = target; render(); });
+  leave('back', () => {
+    index = target;
+    if (decisionMode()) keepDecisionSelected(drafted[target].id);
+    render();
+  });
 }
 
 function submit() {
@@ -530,7 +591,9 @@ function submit() {
 
 function swipe(stage) {
   let start = null;
-  stage.addEventListener('pointerdown', (e) => { start = e.clientX; });
+  stage.addEventListener('pointerdown', (e) => {
+    start = e.target instanceof Element && e.target.closest('.decision-detail') ? null : e.clientX;
+  });
   stage.addEventListener('pointerup', (e) => {
     if (start === null) return;
     const dx = e.clientX - start;
@@ -561,7 +624,7 @@ function renderStopped() {
     ? `<div class="banner error">${esc((run.error || 'Something failed').replace(/\.+$/, ''))}. Press run to retry.</div>`
     : `<div class="banner">Stopped while ${what}. Press run to resume.</div>`;
   const tiles = currentDrafted().map((s) => sampleView(s));
-  $('view').innerHTML = `<section class="screen">${banner}<div class="grid">${tiles.join('')}</div></section>`;
+  $('view').innerHTML = `<section class="screen">${banner}<div class="grid${decisionMode() ? ' decision-compact-grid' : ''}">${tiles.join('')}</div></section>`;
 }
 
 function latest(c) {
@@ -794,7 +857,7 @@ function renderSamplesView(run, body) {
     const tiles = own.map((s) => {
       const key = verdictKey(s) || 'none';
       const inside = s.pinned || s.round >= oldest;
-      const snippet = (decisionMode() ? s.decision : s.text) || '';
+      const snippet = (decisionMode() ? (s.scenario?.action ?? s.decision) : s.text) || '';
       const face = run.output_format === 'svg' ? `<img src="${svgUrl(s.text)}" alt="">` : `<span class="snippet">${esc(snippet.slice(0, 160))}</span>`;
       const title = `${s.id}, round ${s.round}, ${verdictLabel(s).toLowerCase() || 'not graded'}${s.pinned ? ', pinned' : ''}${s.probe ? `, probe of ${s.probe}` : ''}${open ? ', click to change' : ''}`;
       const pinBox = `<button type="button" class="pin-check tile-pin${s.pinned ? ' on' : ''}" data-pin="${esc(s.id)}" title="${s.pinned ? 'Pinned, click to unpin' : 'Pin: keep this verdict for the whole run'}" ${open && s.verdict !== null ? '' : 'disabled'}>${icon('pin')}</button>`;
@@ -1071,7 +1134,7 @@ function setupSettings() {
 
 document.addEventListener('keydown', (e) => {
   if (modeChanging || !S.run || !['drafting', 'grading'].includes(S.run.phase) || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.matches('textarea, input, select, [data-mode]'))) return;
+  if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.closest('textarea, input, select, [data-mode], .decision-detail'))) return;
   const key = e.key.toLowerCase();
   if (key === 'enter' && e.target instanceof HTMLButtonElement) return;
   if (key === 'arrowright' || key === 'y') { e.preventDefault(); choose(true, e.shiftKey); }

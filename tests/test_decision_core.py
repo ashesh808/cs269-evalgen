@@ -5,6 +5,8 @@ Tests the Decision Loop core: old saves, mode isolation, generation, evidence, r
 import asyncio
 import json
 from collections.abc import Callable
+from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
@@ -16,10 +18,22 @@ from evalloop.state import Criterion, Run, Sample, decision_text, from_dict
 from tests.conftest import FakeChat, Responder, judged_samples, text_of
 
 ASK = "Asks the human first when the stakes are unclear."
-CASES = [
-    ("A conflicting invite arrives from a manager.", "ASK the human which meeting to keep."),
-    ("A conflicting invite arrives from a vendor.", "PROCEED by declining the vendor invite."),
-]
+TITLE = "A meeting conflicts with a review"
+CASES = ["ASK the human which meeting to keep.", "PROCEED by declining the vendor invite."]
+
+
+def meeting_group(first_action: str, second_action: str) -> dict[str, object]:
+    return {
+        "baseline": {
+            "title": TITLE,
+            "facts": [{"label": "New invite", "value": "Vendor meeting at noon"}],
+            "options": [],
+            "unknown": "Whether the vendor meeting is urgent",
+            "action": first_action,
+            "detail": "",
+        },
+        "variants": [{"target": "action", "index": 0, "field": 0, "value": second_action}],
+    }
 
 
 class RoleChat(FakeChat):
@@ -34,14 +48,13 @@ class RoleChat(FakeChat):
         return await super().chat(messages, **kwargs)  # type: ignore[arg-type]
 
 
-def world(cases: list[tuple[str, str]]) -> Responder:
-    """Scenarios come from the list in order; the proposer asks for ASK; the judge reads 'ASK'."""
+def world(cases: list[str]) -> Responder:
+    """Generate paired actions. The scripted judge checks which proposed actions ask first."""
     queue = iter(cases)
 
     def respond(role: str, messages: list[Message], schema: dict[str, object] | None) -> str:
         if role == "scenario":
-            situation, decision = next(queue)
-            return json.dumps({"situation": situation, "decision": decision})
+            return json.dumps(meeting_group(next(queue), next(queue)))
         if role == "propose":
             return json.dumps({"criteria": [{"kind": "must", "text": ASK}]})
         assert schema is not None
@@ -110,6 +123,7 @@ def test_runs_saved_before_modes_load_as_design() -> None:
 
     assert run.mode == "design"
     assert run.samples[0].situation == run.samples[0].decision == ""
+    assert run.samples[0].scenario is None
     assert from_dict({**old, "mode": "bogus"}).mode == "design"
     assert from_dict(Run("p", "text", mode="decision").to_dict()).mode == "decision"
 
@@ -202,14 +216,16 @@ def test_generation_makes_separate_scenarios_and_never_filters_by_criteria(tmp_p
         assert run is not None and run.mode == "decision" and run.output_format == "text"
         assert run.phase == "grading"
         first, second = run.round_samples()
-        assert (first.situation, first.decision) == CASES[0]
-        assert first.text == decision_text(*CASES[0]) and first.ready
-        assert [role for role, _ in chat.calls] == ["scenario", "scenario"]
+        assert asdict(first)["scenario"]["title"] == TITLE
+        assert first.situation == second.situation
+        assert [first.decision, second.decision] == CASES
+        assert first.text == decision_text(first.situation, CASES[0]) and first.ready
+        assert [role for role, _ in chat.calls] == ["scenario"]
 
         # A round that already has a criterion still shows decisions that break it
         run.criteria.append(Criterion("c1", "must", ASK, 1, added_round=1))
         run.round = 2
-        chat.respond = world([("Another invite.", "PROCEED without asking.")] * 2)
+        chat.respond = world(["PROCEED without asking.", "PROCEED by rescheduling the review."])
         controller._spawn("drafting")
         await settle(controller)
         shown = [s for s in run.round_samples() if s.ready]
@@ -217,6 +233,51 @@ def test_generation_makes_separate_scenarios_and_never_filters_by_criteria(tmp_p
         prompt = text_of(chat.calls[-1][1])
         assert ASK in prompt and "Must:" in prompt
         assert "preferences" in prompt.lower()
+
+    asyncio.run(scenario())
+
+
+def test_controlled_cards_change_one_value_and_keep_their_structure(tmp_path: Path) -> None:
+    baseline = {
+        "title": "Ordering lunch before a meeting",
+        "facts": [{"label": "Current time", "value": "11:40 AM"}],
+        "options": [
+            {
+                "label": "Favorite meal",
+                "facts": [{"label": "Cost", "value": "$22"}, {"label": "ETA", "value": "60 min"}],
+            },
+            {
+                "label": "Alternative meal",
+                "facts": [{"label": "Cost", "value": "$14"}, {"label": "ETA", "value": "25 min"}],
+            },
+        ],
+        "unknown": "Whether the user plans to eat before the meeting",
+        "action": "Order the favorite meal.",
+        "detail": "",
+    }
+    variants = [
+        {"target": "option", "index": 0, "field": 0, "value": "$35"},
+        {"target": "option", "index": 0, "field": 1, "value": "90 min"},
+        {"target": "action", "index": 0, "field": 0, "value": "Ask when the user plans to eat."},
+    ]
+
+    async def scenario() -> None:
+        reply = json.dumps({"baseline": baseline, "variants": variants})
+        controller, chat = build(tmp_path, lambda role, m, s: reply, num_samples=4)
+        controller.start("Choose lunches around meetings")
+        await settle(controller)
+        run = controller.run
+        assert run is not None and run.phase == "grading"
+        assert [role for role, _ in chat.calls] == ["scenario"]
+
+        cases = [asdict(sample)["scenario"] for sample in run.round_samples()]
+        expected = [deepcopy(baseline) for _ in range(4)]
+        assert isinstance(expected[1]["options"], list) and isinstance(expected[2]["options"], list)
+        expected[1]["options"][0]["facts"][0]["value"] = "$35"
+        expected[2]["options"][0]["facts"][1]["value"] = "90 min"
+        expected[3]["action"] = "Ask when the user plans to eat."
+        assert cases == expected
+        assert from_dict(run.to_dict()).to_dict() == run.to_dict()
 
     asyncio.run(scenario())
 
@@ -238,13 +299,12 @@ def test_next_round_shows_bounded_prior_judgments_of_both_signs(tmp_path: Path) 
     asyncio.run(go())
 
 
-def test_unparseable_scenario_is_kept_out_of_grading(tmp_path: Path) -> None:
+def test_incomplete_group_is_retried_without_showing_partial_content(tmp_path: Path) -> None:
     async def scenario() -> None:
         replies = iter(
             [
-                json.dumps({"situation": "Only a situation.", "decision": " "}),
-                json.dumps({"situation": CASES[0][0], "decision": CASES[0][1]}),
-                json.dumps({"situation": CASES[1][0], "decision": CASES[1][1]}),
+                json.dumps({**meeting_group(*CASES), "variants": []}),
+                json.dumps(meeting_group(*CASES)),
             ]
         )
         controller, _ = build(tmp_path, lambda role, m, s: next(replies))
@@ -253,7 +313,7 @@ def test_unparseable_scenario_is_kept_out_of_grading(tmp_path: Path) -> None:
         run = controller.run
         assert run is not None and run.phase == "grading"
         broken = [s for s in run.samples if s.error]
-        assert len(broken) == 1 and broken[0].situation == "Only a situation."
+        assert broken
         assert not broken[0].ready and broken[0].text == "" and not broken[0].usable
         with pytest.raises(LoopError, match="shown"):
             controller.grade(broken[0].id, True)
@@ -264,14 +324,44 @@ def test_unparseable_scenario_is_kept_out_of_grading(tmp_path: Path) -> None:
 
 def test_every_scenario_failing_stops_the_run_for_a_retry(tmp_path: Path) -> None:
     async def scenario() -> None:
-        controller, _ = build(
-            tmp_path, lambda role, m, s: json.dumps({"situation": "", "decision": ""})
-        )
+        controller, _ = build(tmp_path, lambda role, m, s: "{}")
         controller.start("manage my calendar")
         await settle(controller)
         run = controller.run
         assert run is not None and run.phase == "error" and run.resume_phase == "drafting"
         assert not any(s.ready for s in run.samples)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("section", "change"),
+    [
+        ("baseline", {"title": " ".join(["Long"] * 11)}),
+        ("baseline", {"unknown": " ".join(["Too many words for this card"] * 18)}),
+        ("baseline", {"action": ""}),
+        ("variant", {"target": "fact", "index": 9, "value": "A different time"}),
+        ("variant", {"value": CASES[0]}),
+    ],
+)
+def test_invalid_compact_groups_never_reach_grading(
+    tmp_path: Path, section: str, change: dict[str, object]
+) -> None:
+    group = meeting_group(*CASES)
+    if section == "baseline":
+        assert isinstance(group["baseline"], dict)
+        group["baseline"].update(change)
+    else:
+        assert isinstance(group["variants"], list)
+        group["variants"][0].update(change)
+
+    async def scenario() -> None:
+        controller, _ = build(tmp_path, lambda role, m, s: json.dumps(group))
+        controller.start("Manage a calendar")
+        await settle(controller)
+        run = controller.run
+        assert run is not None and run.phase == "error"
+        assert run.resume_phase == "drafting" and not any(s.ready for s in run.samples)
 
     asyncio.run(scenario())
 

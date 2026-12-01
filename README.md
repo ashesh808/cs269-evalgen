@@ -55,13 +55,15 @@ The run is saved to `data/run.json` after every change, so a server restart resu
 
 ### Decision Loop
 
-Describe a decision domain, such as how an assistant should handle calendar conflicts. Each card
-shows a hypothetical **Situation** and **Proposed Decision**. Use **Hard No** or **No** when you
-disagree, and **Yes** or **Hard Yes** when you agree. Both kinds of No count as negative evidence.
+Describe a decision domain, such as how an assistant should handle calendar conflicts. Scan the
+facts, compare the available options, and rate the **Proposed Decision**. Open **Action details** when
+you need the steps behind an action. Use **Hard No** or **No** when you disagree, and **Yes** or
+**Hard Yes** when you agree. Both kinds of No count as negative evidence.
 
-After you submit a round, EvalLoop uses the ratings to infer and revise criteria. Later rounds explore
-exceptions, trade-offs, and different responses to similar situations. These include asking for human
-input. Scenarios that challenge existing criteria stay available for you to rate.
+Nearby cards compare a baseline with variations that each change one fact, option attribute,
+unknown, or proposed action. After you submit a round, EvalLoop uses the ratings to infer and revise
+criteria. Later rounds can explore exceptions and interactions while retaining a specific comparison.
+Scenarios that challenge existing criteria stay available for you to rate.
 
 Decision Loop settings let you select a model, reasoning level, and temperature independently for
 scenario generation, criteria inference, and criteria evaluation. Blank fields use the shared model

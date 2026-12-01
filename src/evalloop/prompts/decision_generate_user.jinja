@@ -4,15 +4,20 @@ The person wants to delegate this domain to an agent:
 {{ prompt }}
 </domain>
 
-Write scenario {{ position }} of {{ total }} for this round.
+Write one family of {{ size }} cards: the baseline and {{ variants }} variant{{ '' if variants == 1 else 's' }}.
 {% if decision_kind -%}
-The agent's decision here should be: {{ decision_kind }}.
+The baseline's proposed action should be: {{ decision_kind }}.
 {% endif -%}
 Explore this aspect: {{ aspect }}.
-Make it differ in setting, stakes and the facts involved from the other scenarios of this domain, including the ones below.
+{% if early -%}
+Keep this early baseline plain: one everyday trade-off between the options, only the facts that trade-off needs, and no extra context. Choose variants that each move a single part of that trade-off, such as one price, one time or the proposed action, so the person's ratings isolate it.
+{%- else -%}
+The baseline may carry richer context, so that facts can interact with one another. The variants still each change one value, chosen to test whether such an interaction matters.
+{%- endif %}
+Make it differ in setting, stakes and facts from the cards of this domain below.
 {%- if criteria %}
 
-Criteria inferred so far. They are hypotheses, not rules: build scenarios that test their edges, their exceptions and cases where they may be wrong, and do not make the decision follow them just because they exist:
+Criteria inferred so far. They are hypotheses, not rules: build cards that test their edges, their exceptions and cases where they may be wrong, and do not make the proposed action follow them just because they exist:
 {% for criterion in criteria -%}
 - {{ criterion.label }}
 {% endfor -%}
@@ -37,5 +42,5 @@ Recent decisions the person disagreed with:
 {% endif %}
 {%- if agreed or disagreed %}
 
-Do not repeat these. Vary one thing at a time around the preferences they leave unclear, such as a similar situation with a different decision, or the same decision where a fact changes.
+Do not repeat these. Aim the variants at the preferences they leave unclear.
 {%- endif %}

@@ -25,6 +25,7 @@ from evalloop.logic import (
     violations,
 )
 from evalloop.render import render_png
+from evalloop.scenario import GROUP_SIZE, situation_text
 from evalloop.state import (
     BUSY,
     MODES,
@@ -38,9 +39,8 @@ from evalloop.state import (
 )
 from evalloop.steps import (
     DraftError,
-    PartialDraft,
     draft,
-    generate_decision,
+    generate_scenarios,
     judge,
     note_criteria,
     propose,
@@ -652,12 +652,14 @@ class Controller:
 
     async def _draft_decision(self) -> None:
         """
-        Fill the current round with hypothetical decisions, one scenario request each
+        Fill the current round with compact hypothetical decisions, one scenario request per family
+        of up to GROUP_SIZE nearby cards
 
         Nothing is filtered: a decision that breaks a criterion is the evidence on whether the
-        criterion is right. Each scenario is shown as soon as it parses and is saved at once, so an
-        interrupted round resumes with what it has. A reply that cannot be parsed in full keeps
-        what it had as an error, never shown, so it can neither be graded nor exported
+        criterion is right. A family is shown, and saved, all at once when its reply validates, so
+        an interrupted round resumes with whole families and never half of one. A family that fails
+        validation is discarded whole as one error record, never shown, graded or exported, and its
+        cards are asked for again within the retry budget
         """
         run = self._require()
         settings = self.run_settings.for_decision_role("scenario")
@@ -679,42 +681,54 @@ class Controller:
         total = settings.num_samples
         done = 0
 
-        async def one(sample: Sample, position: int) -> None:
+        async def one(group: list[Sample], spot: int) -> None:
             nonlocal done
             try:
-                situation, decision = await generate_decision(
+                cards = await generate_scenarios(
                     self.chat,
                     run.prompt,
                     criteria,
                     agreed,
                     disagreed,
                     settings,
-                    position,
-                    total,
+                    len(group),
+                    spot,
                     run.round,
                 )
-            except PartialDraft as error:
-                sample.situation, sample.decision = error.situation, error.decision
-                sample.error = str(error)
             except (LLMError, DraftError) as error:
-                sample.error = str(error)
+                # The family is discarded whole; one error record stays, the rest are unreserved
+                group[0].error = str(error)
+                run.samples = [s for s in run.samples if s not in group[1:]]
             else:
-                sample.situation, sample.decision = situation, decision
-                sample.text = decision_text(situation, decision)
-                sample.ready = True
-            done += 1
+                # No await until every card is ready, so a family is never shown in part
+                for sample, card in zip(group, cards, strict=True):
+                    sample.scenario = card
+                    sample.situation = situation_text(card)
+                    sample.decision = card["action"]
+                    sample.text = decision_text(sample.situation, sample.decision)
+                    sample.ready = True
+                done += len(group)
             self._progress("Generating decisions", len(shown) + done, total)
             await self._checkpoint()
 
-        for _ in range(DECISION_TRIES):
+        for attempt in range(DECISION_TRIES):
             need = total - len(shown)
             if need <= 0:
                 break
-            batch = [run.new_sample() for _ in range(need)]
+            # Samples are reserved in deterministic order, GROUP_SIZE cards to a family
+            groups = [
+                [run.new_sample() for _ in range(min(GROUP_SIZE, need - start))]
+                for start in range(0, need, GROUP_SIZE)
+            ]
             done = 0
             await self._checkpoint()
-            await asyncio.gather(*(one(s, total - need + i + 1) for i, s in enumerate(batch)))
-            shown.extend(s for s in batch if s.ready)
+            await asyncio.gather(
+                *(
+                    one(group, (len(shown) + i * GROUP_SIZE) // GROUP_SIZE + run.round + attempt)
+                    for i, group in enumerate(groups)
+                )
+            )
+            shown.extend(s for group in groups for s in group if s.ready)
 
         if not shown:
             raise LoopError("Every decision failed; check the model settings and press run")

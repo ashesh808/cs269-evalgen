@@ -25,7 +25,14 @@ GATEWAY_MODEL = "zai/glm-5.3-flash"
 workflows = Workflows(
     sandbox_policy=SandboxPolicy(
         passthrough_modules=frozenset(
-            {"evalloop.config", "evalloop.llm", "evalloop.loop", "evalloop.state", "evalloop.steps"}
+            {
+                "evalloop.config",
+                "evalloop.llm",
+                "evalloop.loop",
+                "evalloop.scenario",
+                "evalloop.state",
+                "evalloop.steps",
+            }
         )
     )
 )

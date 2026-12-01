@@ -181,6 +181,45 @@ button, textarea, input, select { font: inherit; color: inherit; }
 .decision-proposal h3 { color: var(--blue); }
 .grid .decision-card { max-height: 16rem; font-size: 0.82rem; }
 .grid .decision-card section { padding: 0.7rem; }
+.decision-compact .decision-situation { display: grid; gap: 0.9rem; }
+.decision-compact h2 {
+  font-size: clamp(1.25rem, 4vw, 1.55rem); line-height: 1.2; font-weight: 650;
+  letter-spacing: -0.025em; overflow-wrap: anywhere;
+}
+.decision-facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  gap: 0.55rem 0.75rem;
+}
+.decision-facts > div { min-width: 0; border-left: 2px solid var(--surface2); padding-left: 0.65rem; }
+.decision-facts dt, .decision-options tbody th {
+  color: var(--subtext1); font-size: 0.78rem; font-weight: 500; line-height: 1.3;
+}
+.decision-facts dd, .decision-options td {
+  font-weight: 650; line-height: 1.35; font-variant-numeric: tabular-nums;
+}
+.decision-facts dd { margin-top: 0.15rem; }
+.decision-facts dt, .decision-facts dd, .decision-options td, .decision-options th { overflow-wrap: anywhere; }
+.decision-options { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.9rem; }
+.decision-options caption {
+  text-align: left; color: var(--subtext1); font-size: 0.8rem; font-weight: 650; margin-bottom: 0.25rem;
+}
+.decision-options td, .decision-options th { padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
+.decision-options tr > :first-child { width: 25%; padding-left: 0; }
+.decision-options thead th { font-weight: 650; line-height: 1.3; }
+.decision-options tbody tr { border-top: 1px solid var(--surface1); }
+.decision-unknown { font-size: 0.85rem; line-height: 1.4; color: var(--subtext1); }
+.decision-unknown strong { margin-right: 0.3rem; color: var(--text); font-weight: 650; }
+.decision-compact .decision-proposal {
+  background: color-mix(in srgb, var(--surface1) 50%, var(--mantle)); border-radius: 0 0 13px 13px;
+}
+.decision-compact .decision-proposal h3 { color: var(--subtext1); margin-bottom: 0.3rem; }
+.decision-action { color: var(--text); font-size: 1.15rem; line-height: 1.3; font-weight: 650; }
+.decision-detail { margin-top: 0.3rem; color: var(--subtext1); font-size: 0.85rem; }
+.decision-detail summary { width: fit-content; cursor: pointer; padding: 0.25rem 0; }
+.decision-detail summary:hover { color: var(--text); }
+.decision-detail p { margin: 0.15rem 0 0.2rem; line-height: 1.4; }
+.decision-compact-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.decision-compact-grid .decision-compact { max-height: none; overflow: visible; }
 
 /* ---------- Intro ---------- */
 .intro { max-width: 640px; margin: 2rem auto 0; text-align: center; color: var(--subtext1); display: flex; flex-direction: column; gap: 0.75rem; }
@@ -227,9 +266,21 @@ button, textarea, input, select { font: inherit; color: inherit; }
 }
 .card.tile { padding: 7%; }
 .card.text-card { aspect-ratio: auto; min-height: 14rem; max-height: 60vh; user-select: text; }
-.decision-grade .grade-top, .decision-grade .stage { max-width: 560px; }
+body:has(.decision-grade) .hero {
+  max-width: 960px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 0.5rem; margin-bottom: 0.75rem;
+}
+body:has(.decision-grade) .hero h2 { display: none; }
+body:has(.decision-grade) .mode-switch { margin-top: 0; }
+body:has(.decision-grade) .bar { margin-bottom: 0.4rem; }
+body:has(.decision-grade) .status { margin-bottom: 0.65rem; }
+.decision-grade { gap: 0.75rem; }
+.decision-grade .grade-top, .decision-grade .stage { max-width: 620px; }
 .card.decision-card { aspect-ratio: auto; max-height: 55vh; }
 .card.decision-card .decision-situation { padding-right: 3.5rem; }
+.card.decision-compact { max-height: none; overflow: visible; }
+.card.decision-compact .decision-situation { padding-right: 1.25rem; }
+.card.decision-compact h2 { padding-right: 2.2rem; }
 .card.enter { animation: enter 0.28s var(--ease); }
 .card.out-left { transform: translateX(-40%) rotate(-8deg); opacity: 0; }
 .card.out-right { transform: translateX(40%) rotate(8deg); opacity: 0; }
@@ -541,6 +592,16 @@ button, textarea, input, select { font: inherit; color: inherit; }
   .grade-actions { grid-template-columns: 1fr; justify-items: center; }
   .grade-actions > span { display: none; }
   .grade-actions .choice.six { grid-template-columns: repeat(2, minmax(7rem, 1fr)); }
+  .decision-grade .grade-actions .choice.six {
+    width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem;
+  }
+  .decision-grade .choice.six .btn { min-height: 44px; padding: 0.55rem 0.15rem; font-size: 0.82rem; }
+  .decision-grade .choice.six .kbd { display: none; }
+  body:has(.decision-grade) .hero h1 { font-size: 1.25rem; }
+  body:has(.decision-grade) .mode-switch button { font-size: 0.8rem; padding-inline: 0.55rem; }
+  .card.decision-compact section, .card.decision-compact .decision-situation { padding: 0.8rem; }
+  .decision-compact .decision-situation { gap: 0.75rem; }
+  .decision-options td, .decision-options th { padding-right: 0.3rem; padding-left: 0.3rem; }
 }
 
 /* Footnote under everything */

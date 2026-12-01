@@ -8,7 +8,7 @@ Criteria are never deleted, a removed or dropped one keeps its column so the tab
 import dataclasses
 import time
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, TypedDict
 
 Kind = Literal["must", "must_not"]
 Level = Literal["coarse", "fine"]
@@ -28,6 +28,36 @@ def decision_text(situation: str, decision: str) -> str:
     return f"Situation:\n{situation.strip()}\n\nDecision:\n{decision.strip()}"
 
 
+class Fact(TypedDict):
+    """One label/value fact a rater reads."""
+
+    label: str
+    value: str
+
+
+class Option(TypedDict):
+    """One alternative, described by the same ordered metric labels as its siblings."""
+
+    label: str
+    facts: list[Fact]
+
+
+class Scenario(TypedDict):
+    """
+    A compact hypothetical decision, as saved and as the UI reads it
+
+    unknown and detail are empty strings when absent; detail is shown only on demand and never
+    reaches the judge or proposer
+    """
+
+    title: str
+    facts: list[Fact]
+    options: list[Option]
+    unknown: str
+    action: str
+    detail: str
+
+
 @dataclass
 class Sample:
     id: str
@@ -45,6 +75,8 @@ class Sample:
     probe: str | None = None
     situation: str = ""
     decision: str = ""
+    # Structured card of a compact scenario; None for legacy prose samples
+    scenario: Scenario | None = None
 
     @property
     def strong(self) -> bool:
@@ -239,6 +271,8 @@ def from_dict(data: dict[str, object]) -> Run:
     samples = []
     for item in raw.pop("samples", []):  # type: ignore[union-attr]
         sample = Sample(**{k: v for k, v in item.items() if k in sample_keys})
+        if not isinstance(sample.scenario, dict):
+            sample.scenario = None
         # Runs saved before filtering showed every clean draft, and a pin there was a hard verdict
         if "ready" not in item:
             sample.ready = sample.error is None and bool(sample.text)

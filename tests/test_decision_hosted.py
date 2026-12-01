@@ -104,6 +104,7 @@ def test_old_saved_session_reopens_as_design(services: hosted.FakeCloud) -> None
         for sample in legacy["run"]["samples"]:
             sample.pop("situation", None)
             sample.pop("decision", None)
+            sample.pop("scenario", None)
         asyncio.run(services.write(session_id, legacy, etag))
 
         response = client.get("/api/state")
@@ -133,15 +134,36 @@ def test_hosted_workflow_learns_from_soft_no_with_role_model_settings(
         "test/inference": (False, 0.2),
         "test/eval": (True, 0.1),
     }
-    positive = "Ask the candidate to confirm the slot before moving the interview."
-    negative = "Move the interview without asking the candidate first."
+    positive = "Ask the candidate before moving the interview."
+    negative = "Move the interview to the earlier slot without asking."
     criterion = "Ask the candidate before moving an interview to an unusually early local time."
-    cases = iter(
-        [
-            ("The candidate in Berlin would have to join at 06:00 local time.", positive),
-            ("The candidate in Montréal would have to join at 05:00 local time.", negative),
-        ]
-    )
+    baseline = {
+        "title": "Moving a candidate interview",
+        "facts": [{"label": "Candidate location", "value": "Montréal"}],
+        "options": [
+            {
+                "label": "Original slot",
+                "facts": [
+                    {"label": "Candidate local time", "value": "10:00 AM"},
+                    {"label": "Panel availability", "value": "Two of three panelists"},
+                ],
+            },
+            {
+                "label": "Earlier slot",
+                "facts": [
+                    {"label": "Candidate local time", "value": "5:00 AM"},
+                    {"label": "Panel availability", "value": "All three panelists"},
+                ],
+            },
+        ],
+        "unknown": "Whether the candidate can attend before 8:00 AM.",
+        "action": positive,
+        "detail": "",
+    }
+    family = {
+        "baseline": baseline,
+        "variants": [{"target": "action", "index": 0, "field": 0, "value": negative}],
+    }
 
     async def models(_: cloud.LLMClient) -> list[dict[str, str]]:
         return [{"id": model, "name": model} for model in expected]
@@ -157,8 +179,7 @@ def test_hosted_workflow_learns_from_soft_no_with_role_model_settings(
     ) -> cloud_worker.ModelResult:
         assert (thinking, temperature) == expected[model]
         if model == "test/scenario":
-            situation, decision = next(cases)
-            text = json.dumps({"situation": situation, "decision": decision})
+            text = json.dumps(family)
         elif model == "test/inference":
             text = json.dumps({"criteria": [{"kind": "must", "text": criterion}]})
         else:
@@ -208,7 +229,12 @@ def test_hosted_workflow_learns_from_soft_no_with_role_model_settings(
         assert drafted["phase"] == "grading"
         samples = drafted["samples"]
         assert len(samples) == 2
-        assert {sample["decision"] for sample in samples} == {positive, negative}
+        assert [sample["scenario"] for sample in samples] == [
+            baseline,
+            {**baseline, "action": negative},
+        ]
+        assert samples[0]["situation"] == samples[1]["situation"]
+        assert [sample["decision"] for sample in samples] == [positive, negative]
         assert all(sample["situation"] and sample["ready"] for sample in samples)
         for sample in samples:
             verdict = sample["decision"] == positive
@@ -221,6 +247,9 @@ def test_hosted_workflow_learns_from_soft_no_with_role_model_settings(
         updated = client.get("/api/state").json()["run"]
         assert updated["mode"] == "decision"
         assert updated["phase"] == "converged"
+        assert [sample["scenario"] for sample in updated["samples"]] == [
+            sample["scenario"] for sample in samples
+        ]
         assert {(sample["verdict"], sample["hard"]) for sample in updated["samples"]} == {
             (True, False),
             (False, False),
@@ -230,10 +259,23 @@ def test_hosted_workflow_learns_from_soft_no_with_role_model_settings(
         assert policy.is_success
         assert criterion in policy.text
         assert "maximum number of rounds" in policy.text
+        exported = client.get("/api/export")
+        assert exported.is_success
+        with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
+            exported_samples = json.loads(archive.read("run.json"))["samples"]
+            for sample in exported_samples:
+                sample_file = f"samples/r{sample['round']:02d}-{sample['id']}.txt"
+                assert archive.read(sample_file).decode("utf-8") == sample["text"]
+                assert sample["scenario"]["action"] in sample["text"]
+                assert "Montréal" in sample["text"]
+        assert [sample["scenario"] for sample in exported_samples] == [
+            sample["scenario"] for sample in samples
+        ]
         saved_calls = services.sessions[session_id][0]["calls"]
         calls = [json.loads(line) for line in saved_calls.splitlines()]
         assert {call["model"] for call in calls} == set(expected)
         assert len({call["role"] for call in calls}) == len(expected)
+        assert sum(call["role"] == "scenario" for call in calls) == 1
 
 
 @pytest.mark.parametrize(
