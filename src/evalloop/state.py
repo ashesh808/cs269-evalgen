@@ -8,7 +8,7 @@ Criteria are never deleted, a removed or dropped one keeps its column so the tab
 import dataclasses
 import time
 from dataclasses import dataclass, field
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 Kind = Literal["must", "must_not"]
 Level = Literal["coarse", "fine"]
@@ -29,10 +29,15 @@ def decision_text(situation: str, decision: str) -> str:
 
 
 class Fact(TypedDict):
-    """One label/value fact a rater reads."""
+    """
+    One label/value fact a rater reads
+
+    source names the enabled source (or 'Provided by you') it is a reading of; legacy cards lack it
+    """
 
     label: str
     value: str
+    source: NotRequired[str]
 
 
 class Option(TypedDict):
@@ -40,6 +45,35 @@ class Option(TypedDict):
 
     label: str
     facts: list[Fact]
+    source: NotRequired[str]
+
+
+class ContextSource(TypedDict):
+    """One simulated source of information the agent may read, and the fields it offers."""
+
+    name: str
+    fields: list[str]
+
+
+class ContextFact(TypedDict):
+    """One fact the person states themselves; it reaches cards verbatim, never from a model."""
+
+    label: str
+    value: str
+
+
+class DecisionContext(TypedDict):
+    """
+    What a Decision Loop run is about and what the agent may know
+
+    scope: one_time is a direct task asked now; recurring is a standing duty the person opted into
+    sources: simulated sources the generator may take readings from; [] means none
+    facts: facts the person provided, injected into every card unchanged
+    """
+
+    scope: Literal["one_time", "recurring"]
+    sources: list[ContextSource]
+    facts: list[ContextFact]
 
 
 class Scenario(TypedDict):
@@ -138,6 +172,8 @@ class Run:
     next_criterion: int = 0
     created_at: float = field(default_factory=time.time)
     mode: Mode = "design"
+    # Fixed for the run's lifetime; None for design runs and for Decision runs saved before it
+    decision_context: DecisionContext | None = None
 
     def round_samples(self, round_: int | None = None) -> list[Sample]:
         """
@@ -287,4 +323,6 @@ def from_dict(data: dict[str, object]) -> Run:
     fields = {k: v for k, v in raw.items() if k in run_keys}
     if fields.get("mode") not in MODES:
         fields["mode"] = "design"
+    if not isinstance(fields.get("decision_context"), dict):
+        fields["decision_context"] = None
     return Run(**fields, samples=samples, criteria=criteria)  # type: ignore[arg-type]

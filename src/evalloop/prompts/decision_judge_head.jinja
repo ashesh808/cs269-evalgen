@@ -1,8 +1,17 @@
+{% if context is none -%}
 An autonomous agent was asked to handle this domain:
+{%- elif context.scope == "one_time" -%}
+An autonomous agent was asked to do this one task now, not an ongoing duty:
+{%- else -%}
+An autonomous agent was explicitly delegated this recurring responsibility:
+{%- endif %}
 
 <domain>
 {{ prompt }}
 </domain>
+{%- if context is not none %}
+Facts marked "(source: ...)" are hypothetical readings of that source; anything listed as unknown is not known to the agent.
+{%- endif %}
 
 Several hypothetical decisions follow, each introduced by its id, with its situation and the agent's decision.
 For each, answer every property listed after them on its own.

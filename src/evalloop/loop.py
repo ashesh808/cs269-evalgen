@@ -25,11 +25,18 @@ from evalloop.logic import (
     violations,
 )
 from evalloop.render import render_png
-from evalloop.scenario import GROUP_SIZE, situation_text
+from evalloop.scenario import (
+    GROUP_SIZE,
+    ScenarioError,
+    default_decision_context,
+    normalize_decision_context,
+    situation_text,
+)
 from evalloop.state import (
     BUSY,
     MODES,
     Criterion,
+    DecisionContext,
     Level,
     Mode,
     Run,
@@ -235,23 +242,44 @@ class Controller:
 
     # ---------- Actions ----------
 
-    def start(self, prompt: str) -> None:
+    def start(self, prompt: str, decision_context: DecisionContext | None = None) -> None:
         """
         Starts a new run on the prompt, replacing any idle run
 
+        Args:
+            prompt: The task or domain, always visible to the person.
+            decision_context: A Decision Loop's scope, sources and provided facts, validated here
+                before anything changes; None gives the default one-time context. It is fixed for
+                the run's lifetime. Design runs take none.
+
         Raises:
-            LoopError: The prompt is empty or work is in flight.
+            LoopError: Empty prompt, work in flight, or a task context for Design Loop.
+            ScenarioError: The context is invalid.
         """
         if not prompt.strip():
             raise LoopError("Write a prompt first")
         if self.busy:
             raise LoopError("Stop the current work first")
+        context: DecisionContext | None = None
+        if self.mode == "decision":
+            context = (
+                default_decision_context()
+                if decision_context is None
+                else normalize_decision_context(decision_context)
+            )
+        elif decision_context is not None:
+            raise LoopError("A task context only applies to a Decision Loop")
         if self.calls is not None:
             self.calls.clear()
         self.past = []
         # Decisions are text; the run's format is fixed so a later setting cannot change its samples
         output_format = "text" if self.mode == "decision" else self.settings.output_format
-        run = Run(prompt=prompt.strip(), output_format=output_format, mode=self.mode)
+        run = Run(
+            prompt=prompt.strip(),
+            output_format=output_format,
+            mode=self.mode,
+            decision_context=context,
+        )
         self.run = run
         run.log("start", prompt=run.prompt, settings=self._snapshot())
         self._spawn("drafting")
@@ -680,6 +708,15 @@ class Controller:
         criteria = run.active()
         total = settings.num_samples
         done = 0
+        # A saved context is checked again, so a hand-edited file fails here and not mid-family
+        try:
+            context = (
+                None
+                if run.decision_context is None
+                else normalize_decision_context(run.decision_context)
+            )
+        except ScenarioError as error:
+            raise LoopError(f"The saved task context is invalid: {error}") from error
 
         async def one(group: list[Sample], spot: int) -> None:
             nonlocal done
@@ -694,6 +731,7 @@ class Controller:
                     len(group),
                     spot,
                     run.round,
+                    context,
                 )
             except (LLMError, DraftError) as error:
                 # The family is discarded whole; one error record stays, the rest are unreserved
@@ -779,7 +817,14 @@ class Controller:
             nonlocal done
             needed = [c for c in criteria if any(c in missing(s) for s in chunk)]
             cells = await judge(
-                self.chat, run.prompt, chunk, needed, settings, run.output_format, run.mode
+                self.chat,
+                run.prompt,
+                chunk,
+                needed,
+                settings,
+                run.output_format,
+                run.mode,
+                run.decision_context,
             )
             for criterion_id, column in cells.items():
                 run.cells.setdefault(criterion_id, {}).update(column)
@@ -944,6 +989,7 @@ class Controller:
                 level,
                 banned,
                 run.mode,
+                run.decision_context,
             )
             for kind, text in proposals:
                 live = [c for c in run.criteria if c.status in ("active", "pending")]

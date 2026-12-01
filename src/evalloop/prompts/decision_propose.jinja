@@ -1,8 +1,23 @@
+{% if context is none -%}
 A person wants an autonomous agent to handle this domain for them:
+{%- elif context.scope == "one_time" -%}
+A person asked an autonomous agent to do this one task now:
+{%- else -%}
+A person explicitly delegated this recurring responsibility to an autonomous agent:
+{%- endif %}
 
 <domain>
 {{ prompt }}
 </domain>
+{%- if context is not none %}
+
+{% if context.scope == "one_time" -%}
+This is a direct one-time task, not an ongoing duty: do not write criteria that assume the agent manages, repeats or schedules it, or that it may choose other tasks or services, and do not propose criteria about whether to do the task at all.
+{%- else -%}
+The person opted into this recurring delegation, so the request's own trigger and frequency apply; criteria may cover whether to act on an occasion.
+{%- endif %}
+Every fact on a card is a hypothetical reading of the field of the source named in "(source: ...)", or a fact "{{ user_source }}" gave. The simulation gives the agent no real access: do not write criteria that assume the agent can read, check or do anything beyond those sources, and treat anything a card lists as unknown as unknown, never as available.
+{%- endif %}
 
 They rated each hypothetical decision below as STRONGLY DISAGREE, DISAGREE, AGREE or STRONGLY AGREE, without saying why.
 Both kinds of disagreement are negative evidence that they would not want the agent to decide this way; STRONGLY marks how firmly.

@@ -114,8 +114,22 @@ def decision_policy(run: Run) -> str | None:
         "DECISION POLICY",
         f"Domain:\n{run.prompt.strip()}",
         "Objective:\nApply the user's inferred decision preferences in this domain.",
-        "DECISION CRITERIA",
     ]
+    if context := run.decision_context:
+        task_scope = (
+            "Act only when the schedule or trigger in the delegated task applies."
+            if context["scope"] == "recurring"
+            else "Apply these preferences when the user gives this one-time task."
+        )
+        sections.append(f"Task scope:\n{task_scope}")
+        sources = "\n".join(
+            f"- {source['name']} ({', '.join(source['fields'])})" for source in context["sources"]
+        )
+        inputs = "Use the request and facts the user provides."
+        if sources:
+            inputs += f" Use these sources only if you have access to them:\n{sources}"
+        sections.append(f"Available inputs:\n{inputs}\nTreat other information as unknown.")
+    sections.append("DECISION CRITERIA")
     for kind, label in (("must", "Must"), ("must_not", "Must not")):
         items = "\n".join(f"- {criterion.text}" for criterion in criteria if criterion.kind == kind)
         if items:

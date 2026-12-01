@@ -47,6 +47,9 @@ let pollTimer = null;
 const rendering = new Set();
 const promptDrafts = new Map();
 const decisionMode = () => S.mode === 'decision';
+const TASK_SETUP_KEY = 'evalloop.task-setup';
+const TASK_SCOPES = { one_time: 'One-time request', recurring: 'Recurring responsibility' };
+let taskSetupDraft = loadTaskSetup();
 
 // ---------- Server ----------
 
@@ -253,19 +256,33 @@ function promptText() {
   return $('prompt').value.trim();
 }
 
-function run() {
+async function run() {
   const text = promptText();
   const current = S.run;
-  if (!text || $('run').disabled) return;
-  if (current && current.prompt !== text && !confirm('Start a new run with this prompt? The current run is discarded unless exported.')) return;
-  act('/api/run', { prompt: text });
+  if (!text || $('run').disabled || pendingActions) return;
+  const promptChanged = Boolean(current && current.prompt !== text);
+  const setupChanged = decisionMode() && taskSetupChanged();
+  if (promptChanged || setupChanged) {
+    const reason = setupChanged ? 'this task setup' : 'this prompt';
+    if (!confirm(`Replace the current run with ${reason}? Export the current run first to keep its ratings.`)) return;
+  }
+  const body = { prompt: text };
+  if (decisionMode() && (!current || promptChanged || setupChanged)) {
+    const context = taskSetup();
+    if (context) body.decision_context = context;
+    if (setupChanged && !promptChanged) body.new_run = true;
+  }
+  if (await act('/api/run', body) && body.decision_context && S.run?.decision_context) {
+    rememberTaskSetup(S.run.decision_context);
+    renderBar();
+  }
 }
 
 function canRun() {
   const text = promptText();
   if (!text || S.busy) return false;
   const current = S.run;
-  if (!current || current.prompt !== text) return true;
+  if (!current || current.prompt !== text || (decisionMode() && taskSetupChanged())) return true;
   return ['stopped', 'error', 'converged'].includes(current.phase);
 }
 
@@ -281,12 +298,19 @@ function renderMode() {
 function renderBar() {
   const decision = decisionMode();
   const unavailable = !stateLoaded || modeChanging;
+  const context = decision && taskSetup();
+  const changedSetup = decision && taskSetupChanged();
   renderMode();
   $('mode-subtitle').textContent = decision ? 'Learn your preferences from hypothetical decisions' : 'Judge drafts until your criteria settle';
-  $('prompt').placeholder = decision ? 'Describe decisions you want to delegate, then press run' : 'Describe what to draw, then press run';
-  $('prompt').setAttribute('aria-label', decision ? 'Decision domain' : 'Design prompt');
+  $('prompt').placeholder = decision ? 'Give the agent a task' : 'Describe what to draw, then press run';
+  $('prompt').setAttribute('aria-label', decision ? (context ? 'Decision task' : 'Decision domain') : 'Design prompt');
   $('prompt').readOnly = modeChanging;
   $('view').inert = modeChanging;
+  $('bar').classList.toggle('has-task-setup', Boolean(context));
+  $('task-setup').hidden = !context;
+  $('task-setup').disabled = unavailable;
+  $('task-setup').classList.toggle('pending', changedSetup);
+  $('task-setup').title = changedSetup ? 'Setup edited for the next run' : (context ? TASK_SCOPES[context.scope] : '');
   $('run').disabled = unavailable || !canRun();
   $('stop').disabled = unavailable || !S.busy;
   $('restart').disabled = unavailable || !S.run;
@@ -294,8 +318,116 @@ function renderBar() {
   $('settings').disabled = unavailable;
   $('table').disabled = unavailable;
   const current = S.run;
-  $('run').title = current && current.prompt === promptText() && current.phase === 'converged'
-    ? 'Run one more round' : current && current.prompt === promptText() ? 'Resume (Ctrl+Enter)' : 'Run (Ctrl+Enter)';
+  const samePrompt = current && current.prompt === promptText();
+  $('run').title = changedSetup ? 'Run with the edited task setup' : samePrompt
+    ? (current.phase === 'converged' ? 'Run one more round' : 'Resume (Ctrl+Enter)')
+    : 'Run (Ctrl+Enter)';
+}
+
+// ---------- Decision task setup ----------
+
+function loadTaskSetup() {
+  try {
+    const setup = JSON.parse(sessionStorage.getItem(TASK_SETUP_KEY));
+    if (setup && TASK_SCOPES[setup.scope] && Array.isArray(setup.sources) && Array.isArray(setup.facts)) return setup;
+  } catch {
+    // Browser storage may be unavailable.
+  }
+  return null;
+}
+
+function rememberTaskSetup(setup) {
+  taskSetupDraft = setup;
+  try {
+    sessionStorage.setItem(TASK_SETUP_KEY, JSON.stringify(setup));
+  } catch {
+    // The setup still applies in the current page.
+  }
+}
+
+function taskSetup() {
+  return taskSetupDraft || S.run?.decision_context || S.decision_context_defaults;
+}
+
+function taskSetupChanged() {
+  if (!S.run || !taskSetupDraft) return false;
+  const signature = (setup) => setup && JSON.stringify([
+    setup.scope, setup.sources.map(({ name, fields }) => [name, fields]), setup.facts.map(({ label, value }) => [label, value]),
+  ]);
+  return signature(taskSetupDraft) !== signature(S.run.decision_context);
+}
+
+function appendTaskInput(container, kind, fields) {
+  const row = document.createElement('div');
+  row.className = 'task-input-row';
+  row.innerHTML = fields.map(({ label, value, placeholder }) => `
+    <label><span>${label}</span><input type="text" value="${esc(value)}" placeholder="${placeholder}" required></label>
+  `).join('') + `<button type="button" class="icon-btn" aria-label="Remove ${kind}">${icon('x')}</button>`;
+  row.querySelectorAll('input').forEach((input) => input.addEventListener('input', () => input.setCustomValidity('')));
+  row.querySelector('button').addEventListener('click', () => {
+    const next = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    if (kind === 'source') $('task-sources-empty').hidden = !!container.children.length;
+    (next?.querySelector('input') || container.parentElement.querySelector('.task-inputs-head button')).focus();
+  });
+  container.append(row);
+  return row.querySelector('input');
+}
+
+function addTaskSource({ name = '', fields = [] } = {}) {
+  const input = appendTaskInput($('task-sources'), 'source', [
+    { label: 'Source name', value: name, placeholder: 'DoorDash listings' },
+    { label: 'Available fields', value: fields.join(', '), placeholder: 'Price, Delivery estimate' },
+  ]);
+  $('task-sources-empty').hidden = true;
+  return input;
+}
+
+function addTaskFact({ label = '', value = '' } = {}) {
+  return appendTaskInput($('task-facts'), 'fact', [
+    { label: 'Fact name', value: label, placeholder: 'Lunch budget' },
+    { label: 'Value', value, placeholder: '$20' },
+  ]);
+}
+
+function setupTaskContext() {
+  const dialog = $('task-setup-dialog');
+  const form = $('task-setup-form');
+  $('task-setup').addEventListener('click', () => {
+    const setup = taskSetup();
+    if (!setup) return;
+    form.elements.scope.value = setup.scope;
+    $('task-sources').replaceChildren();
+    $('task-facts').replaceChildren();
+    $('task-sources-empty').hidden = !!setup.sources.length;
+    setup.sources.forEach(addTaskSource);
+    setup.facts.forEach(addTaskFact);
+    $('task-setup-status').hidden = !S.run;
+    dialog.showModal();
+  });
+  $('add-task-source').addEventListener('click', () => addTaskSource().focus());
+  $('add-task-fact').addEventListener('click', () => addTaskFact().focus());
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const rows = (id) => [...$(id).children].map((row) => [...row.querySelectorAll('input')]);
+    const valueOf = (input) => input.value.trim().replace(/\s+/g, ' ');
+    const sources = rows('task-sources').map(([name, available]) => {
+      const fields = available.value.split(',').map((field) => field.trim().replace(/\s+/g, ' ')).filter(Boolean);
+      name.setCustomValidity(valueOf(name) ? '' : 'Enter a source name.');
+      available.setCustomValidity(fields.length ? '' : 'Enter at least one available field.');
+      return { name: valueOf(name), fields };
+    });
+    const facts = rows('task-facts').map(([label, value]) => {
+      label.setCustomValidity(valueOf(label) ? '' : 'Enter a fact name.');
+      value.setCustomValidity(valueOf(value) ? '' : 'Enter a value for this fact.');
+      return { label: valueOf(label), value: valueOf(value) };
+    });
+    if (!form.reportValidity()) return;
+    rememberTaskSetup({ scope: form.elements.scope.value, sources, facts });
+    dialog.close();
+    renderBar();
+    toast(taskSetupChanged() ? 'Setup saved for the next run' : 'Task setup saved');
+  });
 }
 
 // ---------- Status ----------
@@ -353,11 +485,25 @@ function keepDecisionSelected(sampleId) {
   if (selected !== -1) index = selected;
 }
 
+function decisionSource(source) {
+  if (!source) return '';
+  if (source === 'Provided by you') return '<small class="decision-source provided">Provided by you</small>';
+  return `<small class="decision-source">Simulated · ${esc(source)}</small>`;
+}
+
+function decisionFacts(facts) {
+  return facts.length ? `<dl class="decision-facts">${facts.map(({ label, value, source }) => `
+    <div><dt>${esc(label)}</dt><dd>${esc(value)}</dd>${decisionSource(source)}</div>
+  `).join('')}</dl>` : '';
+}
+
 function decisionOptions(options) {
   if (!options.length) return '';
+  const first = options[0].source;
+  const shared = first && options.every(({ source }) => source === first) ? first : '';
   return `<table class="decision-options">
-    <caption>Available options</caption>
-    <thead><tr><td></td>${options.map((option) => `<th scope="col">${esc(option.label)}</th>`).join('')}</tr></thead>
+    <caption>Available options${decisionSource(shared)}</caption>
+    <thead><tr><td></td>${options.map((option) => `<th scope="col">${esc(option.label)}${shared ? '' : decisionSource(option.source)}</th>`).join('')}</tr></thead>
     <tbody>${options[0].facts.map(({ label }, i) => `<tr>
       <th scope="row">${esc(label)}</th>
       ${options.map((option) => `<td>${esc(option.facts[i]?.value ?? '—')}</td>`).join('')}
@@ -370,9 +516,7 @@ function compactDecision(sample, cls) {
   return `<div class="decision-card decision-compact ${cls}">
     <section class="decision-situation">
       <h2>${esc(title)}</h2>
-      ${facts.length ? `<dl class="decision-facts">${facts.map(({ label, value }) => `<div>
-        <dt>${esc(label)}</dt><dd>${esc(value)}</dd>
-      </div>`).join('')}</dl>` : ''}
+      ${decisionFacts(facts)}
       ${decisionOptions(options)}
       ${unknown ? `<p class="decision-unknown"><strong>Unknown</strong> ${esc(unknown)}</p>` : ''}
     </section>
@@ -423,7 +567,7 @@ function renderIntro() {
   if (decisionMode()) {
     $('view').innerHTML = `
       <section class="screen intro">
-        <p>Describe the kinds of decisions you want to delegate, such as resolving calendar conflicts and choosing which meetings to attend.</p>
+        <p>Give the agent a task, such as ordering lunch. Use Task setup to choose when it applies and what the agent can know.</p>
         <ol>
           <li>Review a hypothetical situation and the agent's proposed decision.</li>
           <li>Rate how strongly you agree or disagree with each decision.</li>
@@ -464,6 +608,7 @@ function renderGrade() {
   index = Math.min(index, drafted.length - 1);
   const sample = drafted[index];
   const decision = decisionMode();
+  const scope = decision && run.decision_context?.scope;
   const total = (decision && run.progress?.total) || setting('num_samples');
   const pending = run.phase === 'drafting' ? Math.max(0, total - drafted.length) : 0;
   const done = run.phase === 'grading' && drafted.every((s) => s.verdict !== null);
@@ -493,7 +638,7 @@ function renderGrade() {
     <section class="screen grade${decision ? ' decision-grade' : ''}">
       <div class="grade-top">
         <div class="grade-meta">${decision
-          ? `<span>Round <b>${run.round}</b> · Decision <b>${index + 1} of ${drafted.length + pending}</b></span>`
+          ? `<span>Round <b>${run.round}</b> · Decision <b>${index + 1} of ${drafted.length + pending}</b></span>${scope ? `<span class="decision-scope">${esc(TASK_SCOPES[scope])}</span>` : ''}`
           : `<span>Round <b>${run.round}</b></span><span>${index + 1} / ${drafted.length}</span>`}</div>
         <div class="dots">${dots}</div>
       </div>
@@ -1134,7 +1279,7 @@ function setupSettings() {
 
 document.addEventListener('keydown', (e) => {
   if (modeChanging || !S.run || !['drafting', 'grading'].includes(S.run.phase) || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.closest('textarea, input, select, [data-mode], .decision-detail'))) return;
+  if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.closest('textarea, input, select, [data-mode], #task-setup, .decision-detail'))) return;
   const key = e.key.toLowerCase();
   if (key === 'enter' && e.target instanceof HTMLButtonElement) return;
   if (key === 'arrowright' || key === 'y') { e.preventDefault(); choose(true, e.shiftKey); }
@@ -1147,6 +1292,7 @@ document.addEventListener('keydown', (e) => {
 
 document.querySelectorAll('#table-dialog [data-view]').forEach((b) => b.addEventListener('click', () => setTableView(b.dataset.view)));
 setupBar();
+setupTaskContext();
 setupSettings();
 setupEnd();
 poll();

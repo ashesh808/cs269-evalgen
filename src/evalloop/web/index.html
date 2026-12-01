@@ -20,6 +20,7 @@
 
   <div class="bar" id="bar">
     <textarea id="prompt" rows="1" spellcheck="true" aria-label="Design prompt" placeholder="Describe what to draw, then press run"></textarea>
+    <button class="task-setup-trigger" id="task-setup" type="button" aria-haspopup="dialog" hidden>Task setup</button>
     <div class="bar-actions">
       <button class="icon-btn run" id="run" title="Run or resume (Ctrl+Enter)" aria-label="Run"></button>
       <button class="icon-btn restart" id="restart" title="Restart" aria-label="Restart"></button>
@@ -58,6 +59,53 @@
         <span class="grow"></span>
         <button class="btn ghost" type="button" data-close>Cancel</button>
         <button class="btn primary" type="submit" id="settings-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="task-setup-dialog" class="dialog" aria-labelledby="task-setup-title">
+    <form method="dialog" id="task-setup-form">
+      <div class="dialog-head">
+        <span class="box-title" id="task-setup-title">Task setup</span>
+        <button class="icon-btn" data-close type="button" title="Close" aria-label="Close"></button>
+      </div>
+      <div class="dialog-body task-setup-body">
+        <fieldset class="task-scope">
+          <legend>Task scope</legend>
+          <div class="task-scope-choices">
+            <label>
+              <input type="radio" name="scope" value="one_time" checked>
+              <span><strong>One-time request</strong><small>Carry out the task you gave.</small></span>
+            </label>
+            <label>
+              <input type="radio" name="scope" value="recurring">
+              <span><strong>Recurring responsibility</strong><small>Decide when and how to act over time.</small></span>
+            </label>
+          </div>
+        </fieldset>
+        <section class="task-inputs" aria-labelledby="task-sources-title">
+          <div class="task-inputs-head">
+            <h3 id="task-sources-title">Data sources</h3>
+            <button class="btn ghost" id="add-task-source" type="button">Add source</button>
+          </div>
+          <p class="muted small" id="task-sources-help">Scenarios simulate only the fields you list. Separate field names with commas.</p>
+          <p class="muted small" id="task-sources-empty" hidden>The agent uses your request and supplied facts.</p>
+          <div class="task-input-rows" id="task-sources"></div>
+        </section>
+        <section class="task-inputs" aria-labelledby="task-facts-title">
+          <div class="task-inputs-head">
+            <h3 id="task-facts-title">Facts you provide</h3>
+            <button class="btn ghost" id="add-task-fact" type="button">Add fact</button>
+          </div>
+          <p class="muted small">These stay fixed across scenarios.</p>
+          <div class="task-input-rows" id="task-facts"></div>
+        </section>
+        <p class="task-setup-status muted small" id="task-setup-status" hidden>Edits apply when you start a new run.</p>
+      </div>
+      <div class="dialog-foot">
+        <span class="grow"></span>
+        <button class="btn ghost" type="button" data-close>Cancel</button>
+        <button class="btn primary" type="submit">Save setup</button>
       </div>
     </form>
   </dialog>

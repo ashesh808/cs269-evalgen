@@ -20,13 +20,16 @@ from tests.conftest import FakeChat, Responder, judged_samples, text_of
 ASK = "Asks the human first when the stakes are unclear."
 TITLE = "A meeting conflicts with a review"
 CASES = ["ASK the human which meeting to keep.", "PROCEED by declining the vendor invite."]
+LISTINGS = "Requested service or public listings"
 
 
 def meeting_group(first_action: str, second_action: str) -> dict[str, object]:
     return {
         "baseline": {
             "title": TITLE,
-            "facts": [{"label": "New invite", "value": "Vendor meeting at noon"}],
+            "facts": [
+                {"label": "Availability", "value": "Vendor meeting at noon", "source": LISTINGS}
+            ],
             "options": [],
             "unknown": "Whether the vendor meeting is urgent",
             "action": first_action,
@@ -215,9 +218,11 @@ def test_generation_makes_separate_scenarios_and_never_filters_by_criteria(tmp_p
         run = controller.run
         assert run is not None and run.mode == "decision" and run.output_format == "text"
         assert run.phase == "grading"
+        assert run.decision_context is not None and run.decision_context["scope"] == "one_time"
         first, second = run.round_samples()
         assert asdict(first)["scenario"]["title"] == TITLE
         assert first.situation == second.situation
+        assert LISTINGS in first.situation
         assert [first.decision, second.decision] == CASES
         assert first.text == decision_text(first.situation, CASES[0]) and first.ready
         assert [role for role, _ in chat.calls] == ["scenario"]
@@ -238,21 +243,30 @@ def test_generation_makes_separate_scenarios_and_never_filters_by_criteria(tmp_p
 
 
 def test_controlled_cards_change_one_value_and_keep_their_structure(tmp_path: Path) -> None:
+    doordash = "DoorDash listings"
     baseline = {
-        "title": "Ordering lunch before a meeting",
-        "facts": [{"label": "Current time", "value": "11:40 AM"}],
+        "title": "Choosing a lunch delivery option",
+        "facts": [{"label": "Availability", "value": "Lunch orders open", "source": doordash}],
         "options": [
             {
-                "label": "Favorite meal",
-                "facts": [{"label": "Cost", "value": "$22"}, {"label": "ETA", "value": "60 min"}],
+                "label": "Thai meal",
+                "source": doordash,
+                "facts": [
+                    {"label": "Price", "value": "$22", "source": doordash},
+                    {"label": "Estimated time", "value": "60 min", "source": doordash},
+                ],
             },
             {
-                "label": "Alternative meal",
-                "facts": [{"label": "Cost", "value": "$14"}, {"label": "ETA", "value": "25 min"}],
+                "label": "Sandwich",
+                "source": doordash,
+                "facts": [
+                    {"label": "Price", "value": "$14", "source": doordash},
+                    {"label": "Estimated time", "value": "25 min", "source": doordash},
+                ],
             },
         ],
-        "unknown": "Whether the user plans to eat before the meeting",
-        "action": "Order the favorite meal.",
+        "unknown": "How soon lunch is needed",
+        "action": "Order the Thai meal.",
         "detail": "",
     }
     variants = [
@@ -264,7 +278,16 @@ def test_controlled_cards_change_one_value_and_keep_their_structure(tmp_path: Pa
     async def scenario() -> None:
         reply = json.dumps({"baseline": baseline, "variants": variants})
         controller, chat = build(tmp_path, lambda role, m, s: reply, num_samples=4)
-        controller.start("Choose lunches around meetings")
+        controller.start(
+            "Get me lunch from DoorDash",
+            decision_context={
+                "scope": "one_time",
+                "sources": [
+                    {"name": doordash, "fields": ["Availability", "Price", "Estimated time"]}
+                ],
+                "facts": [],
+            },
+        )
         await settle(controller)
         run = controller.run
         assert run is not None and run.phase == "grading"

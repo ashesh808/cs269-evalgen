@@ -14,11 +14,12 @@ from evalloop.prompts import render
 from evalloop.scenario import (
     MAX_TITLE_WORDS,
     MAX_VISIBLE_WORDS,
+    USER_SOURCE,
     ScenarioError,
     parse_group,
     reply_schema,
 )
-from evalloop.state import Criterion, Kind, Sample, Scenario
+from evalloop.state import Criterion, DecisionContext, Kind, Sample, Scenario
 
 SVG = re.compile(r"<svg\b.*?</svg>", re.S | re.I)
 
@@ -54,6 +55,22 @@ DECISION_KINDS: tuple[str, ...] = (
     "to take no action",
     "to ask the human for input",
 )
+
+# A direct one-time task is asked now, so its cards stay inside the request: the choices are the
+# options the request and its named service offer, and the agent pauses or asks only when needed
+ONE_TIME_ASPECTS: tuple[str, ...] = (
+    "a concrete way to carry out the request with the information available",
+    "a trade-off between options the requested service offers, when visible",
+    "how an option fits a limit already stated, if there is one",
+    "what to do if one piece of information needed to finish is genuinely missing",
+)
+
+
+def rotation(context: DecisionContext | None, spot: int) -> tuple[str, str]:
+    """The aspect and the kind of decision a family explores, by scope; legacy runs as before."""
+    if context is not None and context["scope"] == "one_time":
+        return ONE_TIME_ASPECTS[spot % len(ONE_TIME_ASPECTS)], ""
+    return ASPECTS[spot % len(ASPECTS)], DECISION_KINDS[spot % len(DECISION_KINDS)]
 
 
 class DraftError(RuntimeError):
@@ -168,6 +185,7 @@ async def generate_scenarios(
     size: int,
     spot: int,
     round_: int,
+    context: DecisionContext | None = None,
 ) -> list[Scenario]:
     """
     Generates one family of nearby compact scenarios: a baseline and size - 1 one-change variants
@@ -184,19 +202,27 @@ async def generate_scenarios(
         size: Cards in the family, the baseline included; 1 asks for no variants.
         spot: Rotates which aspect and decision kind this family explores.
         round_: The round, which sets how rich the baseline's context may be.
+        context: The run's scope, enabled sources and facts the person provided. None is a legacy
+            run: ungrounded cards and the old rotation. Otherwise every generated fact and option
+            must cite an enabled source, and the person's facts are added by the server.
 
     Returns:
-        The validated cards, baseline first.
+        The validated cards, baseline first, with the person's facts first on each.
 
     Raises:
         LLMError: The server failed or the reply never parsed.
-        DraftError: The family broke the scenario contract and is discarded whole.
+        DraftError: The family broke the scenario or grounding contract and is discarded whole.
     """
+    aspect, decision_kind = rotation(context, spot)
     messages: list[Message] = [
         {
             "role": "system",
             "content": render(
-                "decision_generate_system", max_title=MAX_TITLE_WORDS, max_words=MAX_VISIBLE_WORDS
+                "decision_generate_system",
+                max_title=MAX_TITLE_WORDS,
+                max_words=MAX_VISIBLE_WORDS,
+                context=context,
+                user_source=USER_SOURCE,
             ),
         },
         {
@@ -210,22 +236,24 @@ async def generate_scenarios(
                 size=size,
                 variants=size - 1,
                 early=round_ <= EARLY_ROUNDS,
-                aspect=ASPECTS[spot % len(ASPECTS)],
-                decision_kind=DECISION_KINDS[spot % len(DECISION_KINDS)],
+                aspect=aspect,
+                decision_kind=decision_kind,
+                context=context,
+                user_source=USER_SOURCE,
             ),
         },
     ]
     parsed = await ask_json(
         chat,
         messages,
-        reply_schema(size),
+        reply_schema(size, context),
         "scenario",
         s,
         temperature=s.draft_temperature,
         max_tokens=s.draft_max_tokens,
     )
     try:
-        return parse_group(parsed, size)
+        return parse_group(parsed, size, context)
     except ScenarioError as error:
         raise DraftError(f"scenario reply rejected: {error}") from error
 
@@ -288,6 +316,7 @@ async def propose(
     level: str = "coarse",
     banned: list[Criterion] | None = None,
     mode: str = "design",
+    context: DecisionContext | None = None,
 ) -> list[tuple[Kind, str]]:
     """
     Proposes criteria that explain rejections the current criteria miss
@@ -303,6 +332,7 @@ async def propose(
         level: coarse asks what kind of design is wanted, fine asks which details.
         banned: Criteria a positive still in the evidence breaks, never to be proposed again.
         mode: design, or decision to propose from agreed and disagreed decisions.
+        context: A Decision run's scope, sources and provided facts, None for legacy runs.
 
     Returns:
         Up to num_new_criteria (kind, text) pairs, possibly none.
@@ -321,6 +351,8 @@ async def propose(
         current=current,
         retired=retired,
         level=level,
+        context=context,
+        user_source=USER_SOURCE,
     )
     parts: list[dict[str, object]] = [{"type": "text", "text": head}]
     for index, sample in enumerate(positives + rejected, start=1):
@@ -366,10 +398,11 @@ def judge_messages(
     s: LoopSettings,
     fmt: str,
     mode: str = "design",
+    context: DecisionContext | None = None,
 ) -> list[Message]:
     """Build one judge request: the prompt, each sample under its id, then the property list."""
     suffix = "decision_" if mode == "decision" else ""
-    head = render(f"{suffix}judge_head", prompt=prompt)
+    head = render(f"{suffix}judge_head", prompt=prompt, context=context)
     parts: list[dict[str, object]] = [{"type": "text", "text": head}]
     for sample in samples:
         parts.append({"type": "text", "text": f"\n{sample.id}:"})
@@ -386,6 +419,7 @@ async def judge(
     s: LoopSettings,
     output_format: str,
     mode: str = "design",
+    context: DecisionContext | None = None,
 ) -> dict[str, dict[str, bool | None]]:
     """
     Asks whether each sample has each property, in one true/false call
@@ -400,6 +434,7 @@ async def judge(
         s: The model and sample view.
         output_format: svg or text, as recorded on the run.
         mode: design or decision, which picks the judge's wording.
+        context: A Decision run's scope, None for legacy runs.
 
     Returns:
         Criterion id to sample id to whether the property is present, None for a missed key.
@@ -419,7 +454,7 @@ async def judge(
         "required": [sample.id for sample in samples],
         "additionalProperties": False,
     }
-    messages = judge_messages(prompt, samples, criteria, s, output_format, mode)
+    messages = judge_messages(prompt, samples, criteria, s, output_format, mode, context)
     parsed = await ask_json(chat, messages, schema, "judge", s)
     cells: dict[str, dict[str, bool | None]] = {c.id: {} for c in criteria}
     for sample in samples:

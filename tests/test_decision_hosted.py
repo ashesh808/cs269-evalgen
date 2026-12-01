@@ -137,22 +137,43 @@ def test_hosted_workflow_learns_from_soft_no_with_role_model_settings(
     positive = "Ask the candidate before moving the interview."
     negative = "Move the interview to the earlier slot without asking."
     criterion = "Ask the candidate before moving an interview to an unusually early local time."
+    calendar = "Interview calendar"
+    context = {
+        "scope": "recurring",
+        "sources": [
+            {
+                "name": calendar,
+                "fields": ["Candidate location", "Candidate local time", "Panel availability"],
+            }
+        ],
+        "facts": [],
+    }
     baseline = {
         "title": "Moving a candidate interview",
-        "facts": [{"label": "Candidate location", "value": "Montréal"}],
+        "facts": [{"label": "Candidate location", "value": "Montréal", "source": calendar}],
         "options": [
             {
                 "label": "Original slot",
+                "source": calendar,
                 "facts": [
-                    {"label": "Candidate local time", "value": "10:00 AM"},
-                    {"label": "Panel availability", "value": "Two of three panelists"},
+                    {"label": "Candidate local time", "value": "10:00 AM", "source": calendar},
+                    {
+                        "label": "Panel availability",
+                        "value": "Two of three panelists",
+                        "source": calendar,
+                    },
                 ],
             },
             {
                 "label": "Earlier slot",
+                "source": calendar,
                 "facts": [
-                    {"label": "Candidate local time", "value": "5:00 AM"},
-                    {"label": "Panel availability", "value": "All three panelists"},
+                    {"label": "Candidate local time", "value": "5:00 AM", "source": calendar},
+                    {
+                        "label": "Panel availability",
+                        "value": "All three panelists",
+                        "source": calendar,
+                    },
                 ],
             },
         ],
@@ -222,11 +243,18 @@ def test_hosted_workflow_learns_from_soft_no_with_role_model_settings(
             "evaluation_temperature": 0.1,
         }
         assert client.put("/api/settings", json={"values": overrides}).is_success
-        assert client.post("/api/run", json={"prompt": "Manage candidate interviews"}).is_success
+        assert client.post(
+            "/api/run",
+            json={
+                "prompt": "Manage candidate interviews",
+                "decision_context": context,
+            },
+        ).is_success
         finish_workflow()
 
         drafted = client.get("/api/state").json()["run"]
         assert drafted["phase"] == "grading"
+        assert drafted["decision_context"] == context
         samples = drafted["samples"]
         assert len(samples) == 2
         assert [sample["scenario"] for sample in samples] == [
@@ -262,7 +290,9 @@ def test_hosted_workflow_learns_from_soft_no_with_role_model_settings(
         exported = client.get("/api/export")
         assert exported.is_success
         with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
-            exported_samples = json.loads(archive.read("run.json"))["samples"]
+            exported_run = json.loads(archive.read("run.json"))
+            assert exported_run["decision_context"] == context
+            exported_samples = exported_run["samples"]
             for sample in exported_samples:
                 sample_file = f"samples/r{sample['round']:02d}-{sample['id']}.txt"
                 assert archive.read(sample_file).decode("utf-8") == sample["text"]

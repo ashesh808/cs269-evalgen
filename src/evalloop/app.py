@@ -16,6 +16,7 @@ from evalloop.config import describe
 from evalloop.export import build_zip, decision_policy
 from evalloop.llm import CallHistory, LLMClient, LLMError
 from evalloop.loop import Controller, LoopError
+from evalloop.scenario import default_decision_context, normalize_decision_context
 from evalloop.state import Mode
 
 WEB = Path(__file__).parent / "web"
@@ -23,6 +24,8 @@ WEB = Path(__file__).parent / "web"
 
 class RunBody(BaseModel):
     prompt: str
+    decision_context: dict[str, object] | None = None
+    new_run: bool = False
 
 
 class ModeBody(BaseModel):
@@ -125,6 +128,7 @@ def create_app(
         run = controller.run
         return {
             "mode": controller.mode,
+            "decision_context_defaults": default_decision_context(),
             "run": run.to_dict(renders=False) if run else None,
             "busy": controller.busy,
             "settings": describe(controller.base, controller.overrides),
@@ -147,10 +151,19 @@ def create_app(
     async def run(body: RunBody, session: Session) -> dict[str, object]:
         controller = session.controller
         current = controller.run
-        if current is not None and current.prompt == body.prompt.strip():
+        if controller.mode != "decision" and (body.decision_context is not None or body.new_run):
+            raise ValueError("Task context is available only in Decision Loop")
+        context = (
+            normalize_decision_context(body.decision_context)
+            if body.decision_context is not None
+            else None
+        )
+        if current is not None and current.prompt == body.prompt.strip() and not body.new_run:
+            if context is not None and context != current.decision_context:
+                raise LoopError("Start a new run to change the task context")
             controller.resume()
         else:
-            controller.start(body.prompt)
+            controller.start(body.prompt, decision_context=context)
         return state(controller)
 
     @app.post("/api/stop")
