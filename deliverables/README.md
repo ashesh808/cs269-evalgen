@@ -25,7 +25,7 @@ for each deliverable and upload the files from its folder.
 
 | Time | Slide | Speaking cue |
 | --- | --- | --- |
-| 0:10 | EvalLoop | Introduce KK Thuwajit and Ashesh Nepal and the UCLA CS 269 project. |
+| 0:10 | EvalLoop | Introduce Ashesh Nepal and KK Thuwajit and the UCLA CS 269 project. |
 | 0:20 | Research question | Ask whether successive ratings lead to stable criteria within each task. |
 | 0:25 | Design Loop | Explain how the loop uses ratings to learn criteria and refine drafts. |
 | 0:25 | Design Loop interface | Point out the draft and the rating controls. |
