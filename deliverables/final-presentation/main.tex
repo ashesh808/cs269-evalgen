@@ -15,19 +15,40 @@
 \institute{UCLA CS 269}
 \date{[Presentation date]}
 
+\ifdefined\ConvergenceOnly
+  \includeonlyframes{convergence}
+\fi
+
 \begin{document}
 
 \begin{frame}[plain]
   \titlepage
 \end{frame}
 
-\begin{frame}{Problem}
-  \placeholder{Give a concrete example of a preference that is hard to describe
-  upfront but easy to recognize in an output.}
+\begin{frame}[plain,t,label=convergence]
+  \vspace*{2mm}
+  {\LARGE\bfseries Do evaluation criteria converge across rounds\\
+  for designs and agent decisions?\par}
+  \vspace{3mm}
 
-  \begin{block}{Research question}
-    \placeholder{State the question your project evaluates.}
-  \end{block}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.43\textwidth}
+    {\normalsize\bfseries Design Loop\par}
+    \vspace{1mm}
+    \includegraphics[height=50mm,keepaspectratio]{assets/design-loop.png}\par
+    \vspace{1mm}
+    {\small Converged with 4 active criteria\par}
+
+    \column{0.52\textwidth}
+    {\normalsize\bfseries Decision Loop\par}
+    \vspace{1mm}
+    \includegraphics[height=50mm,keepaspectratio]{assets/decision-loop.png}\par
+    \vspace{1mm}
+    {\small 1 active criterion at the round limit\par}
+  \end{columns}
+
+  \vfill
+  {\footnotesize One exploratory run per mode with AI ratings.\par}
 \end{frame}
 
 \begin{frame}{Approach}
