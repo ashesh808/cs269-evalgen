@@ -21,23 +21,6 @@ Each build writes `build/main.pdf` inside its own folder. With a TeX distributio
 `latexmk -pdf -outdir=build main.tex` from the corresponding folder. On Overleaf, create a project
 for each deliverable and upload the files from its folder.
 
-## Five-minute talk
-
-| Time | Slide | Speaking cue |
-| --- | --- | --- |
-| 0:10 | EvalLoop | Introduce Ashesh Nepal and KK Thuwajit and the UCLA CS 269 project. |
-| 0:20 | Research question | Ask whether successive ratings lead to stable criteria within each task. |
-| 0:25 | Design Loop | Explain how the loop uses ratings to learn criteria and refine drafts. |
-| 0:25 | Design Loop interface | Point out the draft and the rating controls. |
-| 0:20 | Design Loop prompt | Read the brief for the monochrome lunch delivery icon. |
-| 0:40 | Design Loop results | The active count reached four in round 2. The same four criteria held through round 4, when the run converged. |
-| 0:25 | Decision Loop | Explain how ratings on hypothetical choices help the loop learn criteria. |
-| 0:25 | Decision Loop interface | Point out the options and the proposed action. |
-| 0:20 | Decision Loop prompt | State the lunch request, budget, and time available. |
-| 0:40 | Decision Loop results | The run reached its four-round limit with one active criterion. |
-| 0:40 | Things we noticed | Discuss the findings you enter on the slide. |
-| 0:10 | Thank you | Thank the audience. |
-
 ## Convergence pilots
 
 The screenshots show round 2 of two exploratory runs. An AI assistant rated each run using a
