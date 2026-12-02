@@ -4,117 +4,172 @@
 
 \definecolor{ink}{HTML}{173044}
 \definecolor{accent}{HTML}{176D70}
+\definecolor{muted}{HTML}{4E6574}
 \definecolor{guideline}{HTML}{D6E0E5}
 \setbeamercolor{normal text}{fg=ink}
 \setbeamercolor{structure}{fg=accent}
 \setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize item}{\raisebox{0.25ex}{\scriptsize\textbullet}}
+\setbeamersize{text margin left=11mm,text margin right=11mm}
 
-\title{Do evaluation criteria converge across rounds?}
+\title{EvalLoop}
+\author{KK Thuwajit and Ashesh Nepal}
+\institute{UCLA CS 269}
 
-\begin{document}
-
-\begin{frame}[plain,t]
-  \vspace*{2mm}
-  {\LARGE\bfseries Do evaluation criteria converge across rounds\\
-  for designs and agent decisions?\par}
-  \vspace{3mm}
-
-  \begin{columns}[T,onlytextwidth]
-    \column{0.43\textwidth}
-    {\normalsize\bfseries Design Loop\par}
-    \vspace{1mm}
-    \includegraphics[height=50mm,keepaspectratio]{assets/design-loop.png}\par
-    \vspace{1mm}
-    {\small A lunch delivery icon\par}
-
-    \column{0.52\textwidth}
-    {\normalsize\bfseries Decision Loop\par}
-    \vspace{1mm}
-    \includegraphics[height=50mm,keepaspectratio]{assets/decision-loop.png}\par
-    \vspace{1mm}
-    {\small A lunch order before a meeting\par}
-  \end{columns}
-
-  \vfill
-  {\footnotesize Live screenshots from the EvalLoop classroom app\par}
-\end{frame}
-
-\begin{frame}[plain,t]
-  \vspace*{2mm}
-  {\LARGE\bfseries How EvalLoop learns from ratings\par}
-  \vspace{10mm}
-
-  \begin{columns}[T,onlytextwidth]
-    \column{0.29\textwidth}
-    {\large\bfseries Generate\par}
-    \vspace{1.5mm}
-    Draft an icon or propose an action in a scenario.
-
-    \column{0.29\textwidth}
-    {\large\bfseries Rate\par}
-    \vspace{1.5mm}
-    Grade each example on the four-point scale from Hard No to Hard Yes.
-
-    \column{0.35\textwidth}
-    {\large\bfseries Update\par}
-    \vspace{1.5mm}
-    Keep rules that explain rejections and hold up against approvals.
-  \end{columns}
-
-  \vspace{8mm}
-  {\color{guideline}\rule{\textwidth}{0.4pt}\par}
-  \vspace{3mm}
-  {\large\bfseries The clock badge earned a No\par}
-  \vspace{1mm}
-  The icon run added a rule against a circle in the upper-right corner.
-\end{frame}
-
-\begin{frame}[plain,t]
-  \vspace*{2mm}
-  {\LARGE\bfseries Where each trial stopped\par}
-  \vspace{4mm}
-  {\normalsize Active criteria after each round\par}
-  \vspace{2mm}
-
-  \begin{tikzpicture}[x=23mm,y=9.5mm,font=\small,text=ink]
+\newcommand{\heading}[1]{%
+  \vspace*{3mm}%
+  {\LARGE\bfseries #1\par}%
+}
+\newcommand{\modeheading}[2]{%
+  \vspace*{3mm}%
+  {\small\color{accent}\bfseries #1\par}%
+  \vspace{1mm}%
+  {\LARGE\bfseries #2\par}%
+}
+\newcommand{\criteriachart}[1]{%
+  {\small Active criteria\par}%
+  \vspace{1mm}%
+  \begin{tikzpicture}[x=18mm,y=8mm,font=\small,text=ink]
     \foreach \level in {0,1,2,3,4} {
-      \draw[guideline] (-0.1,\level) -- (3.13,\level);
-      \node[anchor=east] at (-0.18,\level) {\level};
+      \draw[guideline] (-0.12,\level) -- (3.15,\level);
+      \node[anchor=east] at (-0.2,\level) {\level};
     }
     \foreach \position/\round in {0/1,1/2,2/3,3/4} {
       \node[anchor=north] at (\position,-0.12) {\round};
     }
-    \node[anchor=north] at (1.5,-0.62) {Round};
+    \node[anchor=north] at (1.5,-0.70) {Round};
+    \draw[accent,line width=1.15pt] plot[mark=*,mark size=1.85pt] coordinates {#1};
+  \end{tikzpicture}%
+}
 
-    \draw[ink,line width=1.1pt] (0,3) -- (1,4) -- (2,4) -- (3,4);
-    \foreach \x/\y in {0/3,1/4,2/4,3/4} {\fill[ink] (\x,\y) circle (1.6pt);}
+\begin{document}
 
-    \draw[accent,densely dashed,line width=1.1pt] (0,0) -- (1,0) -- (2,0) -- (3,1);
-    \foreach \x/\y in {0/0,1/0,2/0,3/1} {
-      \fill[accent] (\x,\y) ++(-1.55pt,-1.55pt) rectangle ++(3.1pt,3.1pt);
-    }
+\begin{frame}[plain,c]
+  \relax
+  {\color{accent}\rule{17mm}{1.05pt}\par}
+  \vspace{3mm}
+  {\fontsize{40}{43}\selectfont\bfseries EvalLoop\par}
+  \vspace{4mm}
+  {\Large\bfseries KK Thuwajit and Ashesh Nepal\par}
+  \vspace{2.5mm}
+  {\large UCLA CS 269\par}
+  {\normalsize\color{muted}Communicating with Computers\par}
+\end{frame}
 
-    \node[anchor=west,align=left] at (3.28,4) {\textbf{Design Loop}\\Converged in round 4};
-    \node[anchor=west,align=left] at (3.28,1) {\textcolor{accent}{\textbf{Decision Loop}}\\Reached the round limit};
-  \end{tikzpicture}\par
-
-  \vfill
-  {\footnotesize One run per mode, with 16 AI ratings in each run.\par}
+\begin{frame}[plain,c]
+  \relax
+  {\small\color{accent}\bfseries Research question\par}
+  \vspace{4mm}
+  {\fontsize{22}{27}\selectfont\bfseries
+  Do criteria converge across rounds\\
+  for designs and agent decisions?\par}
 \end{frame}
 
 \begin{frame}[plain,t]
-  \vspace*{2mm}
-  {\LARGE\bfseries Will the criteria hold on new cases?\par}
+  \heading{Design Loop}
   \vspace{10mm}
+  {\large
+  \begin{itemize}
+    \setlength{\itemsep}{4mm}
+    \item Generate design drafts from a prompt.
+    \item Rate each draft from Hard No to Hard Yes.
+    \item Learn criteria from the ratings and use them to guide the next batch.
+  \end{itemize}}
+\end{frame}
 
-  {\large\bfseries What the pilots showed\par}
-  \vspace{1.5mm}
-  The first eight decisions all earned approval. A decision criterion appeared in round 4, after three rejections in round 3.
+\begin{frame}[plain,t]
+  \modeheading{Design Loop}{Interface}
+  \vspace{3mm}
+  \centering
+  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/design-loop.png}
+\end{frame}
 
-  \vspace{8mm}
-  {\large\bfseries Next test\par}
-  \vspace{1.5mm}
-  Repeat both tasks with human raters. Track when the rule set settles and whether it agrees with their ratings on unseen cases.
+\begin{frame}[plain,t]
+  \modeheading{Design Loop}{Experiment prompt}
+  \vspace{11mm}
+  {\raggedright\Large
+    \textquotedblleft{}Design a simple monochrome SVG icon for lunch delivery.\\
+    Use a recognizable takeaway bag and make it readable at 32px.\textquotedblright{}\par}
+\end{frame}
+
+\begin{frame}[plain,t]
+  \modeheading{Design Loop}{Results}
+  \vspace{6mm}
+  \begin{columns}[c,onlytextwidth]
+    \column{0.59\textwidth}
+    \criteriachart{(0,3) (1,4) (2,4) (3,4)}
+
+    \column{0.36\textwidth}
+    {\Large\bfseries Converged in round 4\par}
+    \vspace{2mm}
+    {\large 4 active criteria\par}
+  \end{columns}
+  \vfill
+  {\footnotesize\color{muted}One exploratory run with 16 AI ratings.\par}
+\end{frame}
+
+\begin{frame}[plain,t]
+  \heading{Decision Loop}
+  \vspace{10mm}
+  {\large
+  \begin{itemize}
+    \setlength{\itemsep}{4mm}
+    \item Set the task scope and the information the agent can see.
+    \item Rate proposed actions in scenarios that vary one factor at a time.
+    \item Learn decision criteria and test them in later rounds.
+  \end{itemize}}
+\end{frame}
+
+\begin{frame}[plain,t]
+  \modeheading{Decision Loop}{Interface}
+  \vspace{3mm}
+  \centering
+  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/decision-loop.png}
+\end{frame}
+
+\begin{frame}[plain,t]
+  \modeheading{Decision Loop}{Experiment prompt}
+  \vspace{11mm}
+  {\Large \textquotedblleft{}Get me lunch from DoorDash before my next meeting.\textquotedblright{}\par}
+  \vspace{7mm}
+  {\small\color{accent}\bfseries Information available to the agent\par}
+  \vspace{2mm}
+  {\large \$20 budget, 35 minutes, simulated DoorDash listings\par}
+\end{frame}
+
+\begin{frame}[plain,t]
+  \modeheading{Decision Loop}{Results}
+  \vspace{6mm}
+  \begin{columns}[c,onlytextwidth]
+    \column{0.59\textwidth}
+    \criteriachart{(0,0) (1,0) (2,0) (3,1)}
+
+    \column{0.36\textwidth}
+    {\Large\bfseries Round limit reached\par}
+    \vspace{2mm}
+    {\large 1 active criterion\par}
+  \end{columns}
+  \vfill
+  {\footnotesize\color{muted}One exploratory run with 16 AI ratings.\par}
+\end{frame}
+
+\begin{frame}[plain,t]
+  \heading{Things we noticed}
+  \vspace{10mm}
+  {\large
+  \begin{itemize}
+    \setlength{\itemsep}{4mm}
+    \item \textbf{Finding 1}\quad \textcolor{muted}{[Add observation]}
+    \item \textbf{Finding 2}\quad \textcolor{muted}{[Add observation]}
+    \item \textbf{Finding 3}\quad \textcolor{muted}{[Add observation]}
+  \end{itemize}}
+\end{frame}
+
+\begin{frame}[plain,c]
+  \centering
+  {\color{accent}\rule{13mm}{1.05pt}\par}
+  \vspace{3mm}
+  {\fontsize{36}{40}\selectfont\bfseries Thank you\par}
 \end{frame}
 
 \end{document}

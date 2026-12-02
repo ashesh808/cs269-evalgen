@@ -3,7 +3,7 @@
 | Deliverable | Source | Format |
 | --- | --- | --- |
 | Final paper | [main.tex](final-paper/main.tex) and [references.bib](final-paper/references.bib) | LaTeX article |
-| Final presentation | [PDF](final-presentation/convergence.pdf) and [Beamer source](final-presentation/main.tex) | Four 16:9 slides |
+| Final presentation | [PDF](final-presentation/convergence.pdf) and [Beamer source](final-presentation/main.tex) | Twelve 16:9 slides |
 
 Replace the bracketed prompts in the paper with your findings. Use the paper's bibliography file
 for citations and keep figures alongside the source that includes them.
@@ -25,10 +25,18 @@ for each deliverable and upload the files from its folder.
 
 | Time | Slide | Speaking cue |
 | --- | --- | --- |
-| 0:55 | Research question | Point out the icon on the left and the proposed lunch order on the right. Ask whether successive ratings lead to stable criteria within each task. |
-| 1:10 | How EvalLoop learns | Walk through generation, rating, and rule checks. Use the rejected clock badge to show how a specific preference becomes a candidate rule. |
-| 1:35 | Where the trials stopped | Follow the lines from round 1 to 4. The Design Loop kept the same four rules across its last two rounds and met its stability rule. Decision Loop had just added its first rule when it hit the cap. |
-| 1:20 | Will the criteria hold? | Explain what one AI-rated run per mode tells us. Propose repeated human-rated runs and a check against ratings on new examples. |
+| 0:10 | EvalLoop | Introduce KK Thuwajit and Ashesh Nepal and the UCLA CS 269 project. |
+| 0:20 | Research question | Ask whether successive ratings lead to stable criteria within each task. |
+| 0:25 | Design Loop | Explain how the loop uses ratings to learn criteria and refine drafts. |
+| 0:25 | Design Loop interface | Point out the draft and the rating controls. |
+| 0:20 | Design Loop prompt | Read the brief for the monochrome lunch delivery icon. |
+| 0:40 | Design Loop results | The active count reached four in round 2. The same four criteria held through round 4, when the run converged. |
+| 0:25 | Decision Loop | Explain how ratings on hypothetical choices help the loop learn criteria. |
+| 0:25 | Decision Loop interface | Point out the options and the proposed action. |
+| 0:20 | Decision Loop prompt | State the lunch request, budget, and time available. |
+| 0:40 | Decision Loop results | The run reached its four-round limit with one active criterion. |
+| 0:40 | Things we noticed | Discuss the findings you enter on the slide. |
+| 0:10 | Thank you | Thank the audience. |
 
 ## Convergence pilots
 
