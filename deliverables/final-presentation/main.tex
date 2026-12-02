@@ -1,31 +1,19 @@
 \documentclass[aspectratio=169]{beamer}
 
+\usepackage{tikz}
+
 \definecolor{ink}{HTML}{173044}
 \definecolor{accent}{HTML}{176D70}
+\definecolor{guideline}{HTML}{D6E0E5}
 \setbeamercolor{normal text}{fg=ink}
 \setbeamercolor{structure}{fg=accent}
 \setbeamertemplate{navigation symbols}{}
-\setbeamertemplate{footline}[frame number]
 
-\newcommand{\placeholder}[1]{\emph{[#1]}}
-
-\title{EvalLoop}
-\subtitle{[One-sentence project description]}
-\author{[Team members]}
-\institute{UCLA CS 269}
-\date{[Presentation date]}
-
-\ifdefined\ConvergenceOnly
-  \includeonlyframes{convergence}
-\fi
+\title{Do evaluation criteria converge across rounds?}
 
 \begin{document}
 
-\begin{frame}[plain]
-  \titlepage
-\end{frame}
-
-\begin{frame}[plain,t,label=convergence]
+\begin{frame}[plain,t]
   \vspace*{2mm}
   {\LARGE\bfseries Do evaluation criteria converge across rounds\\
   for designs and agent decisions?\par}
@@ -37,55 +25,96 @@
     \vspace{1mm}
     \includegraphics[height=50mm,keepaspectratio]{assets/design-loop.png}\par
     \vspace{1mm}
-    {\small Converged with 4 active criteria\par}
+    {\small A lunch delivery icon\par}
 
     \column{0.52\textwidth}
     {\normalsize\bfseries Decision Loop\par}
     \vspace{1mm}
     \includegraphics[height=50mm,keepaspectratio]{assets/decision-loop.png}\par
     \vspace{1mm}
-    {\small 1 active criterion at the round limit\par}
+    {\small A lunch order before a meeting\par}
   \end{columns}
 
   \vfill
-  {\footnotesize One exploratory run per mode with AI ratings.\par}
+  {\footnotesize Live screenshots from the EvalLoop classroom app\par}
 \end{frame}
 
-\begin{frame}{Approach}
-  \begin{enumerate}
-    \item Generate candidate outputs or hypothetical decisions.
-    \item Collect the user's ratings.
-    \item Infer criteria and generate the next round.
-  \end{enumerate}
-  \vspace{0.5em}
-  \placeholder{Explain the design choice that matters most for your research question.}
+\begin{frame}[plain,t]
+  \vspace*{2mm}
+  {\LARGE\bfseries How EvalLoop learns from ratings\par}
+  \vspace{10mm}
+
+  \begin{columns}[T,onlytextwidth]
+    \column{0.29\textwidth}
+    {\large\bfseries Generate\par}
+    \vspace{1.5mm}
+    Draft an icon or propose an action in a scenario.
+
+    \column{0.29\textwidth}
+    {\large\bfseries Rate\par}
+    \vspace{1.5mm}
+    Grade each example on the four-point scale from Hard No to Hard Yes.
+
+    \column{0.35\textwidth}
+    {\large\bfseries Update\par}
+    \vspace{1.5mm}
+    Keep rules that explain rejections and hold up against approvals.
+  \end{columns}
+
+  \vspace{8mm}
+  {\color{guideline}\rule{\textwidth}{0.4pt}\par}
+  \vspace{3mm}
+  {\large\bfseries The clock badge earned a No\par}
+  \vspace{1mm}
+  The icon run added a rule against a circle in the upper-right corner.
 \end{frame}
 
-\begin{frame}{Walkthrough}
-  \placeholder{Show one real card, its rating, and the resulting criterion or revision.}
+\begin{frame}[plain,t]
+  \vspace*{2mm}
+  {\LARGE\bfseries Where each trial stopped\par}
+  \vspace{4mm}
+  {\normalsize Active criteria after each round\par}
+  \vspace{2mm}
 
-  % Beamer includes graphicx. Replace the placeholder with a project screenshot.
-  % \centering\includegraphics[width=0.8\linewidth]{example.pdf}
+  \begin{tikzpicture}[x=23mm,y=9.5mm,font=\small,text=ink]
+    \foreach \level in {0,1,2,3,4} {
+      \draw[guideline] (-0.1,\level) -- (3.13,\level);
+      \node[anchor=east] at (-0.18,\level) {\level};
+    }
+    \foreach \position/\round in {0/1,1/2,2/3,3/4} {
+      \node[anchor=north] at (\position,-0.12) {\round};
+    }
+    \node[anchor=north] at (1.5,-0.62) {Round};
+
+    \draw[ink,line width=1.1pt] (0,3) -- (1,4) -- (2,4) -- (3,4);
+    \foreach \x/\y in {0/3,1/4,2/4,3/4} {\fill[ink] (\x,\y) circle (1.6pt);}
+
+    \draw[accent,densely dashed,line width=1.1pt] (0,0) -- (1,0) -- (2,0) -- (3,1);
+    \foreach \x/\y in {0/0,1/0,2/0,3/1} {
+      \fill[accent] (\x,\y) ++(-1.55pt,-1.55pt) rectangle ++(3.1pt,3.1pt);
+    }
+
+    \node[anchor=west,align=left] at (3.28,4) {\textbf{Design Loop}\\Converged in round 4};
+    \node[anchor=west,align=left] at (3.28,1) {\textcolor{accent}{\textbf{Decision Loop}}\\Reached the round limit};
+  \end{tikzpicture}\par
+
+  \vfill
+  {\footnotesize One run per mode, with 16 AI ratings in each run.\par}
 \end{frame}
 
-\begin{frame}{Evaluation}
-  \begin{itemize}
-    \item \textbf{Tasks} \placeholder{What was evaluated and by whom?}
-    \item \textbf{Comparison} \placeholder{What conditions were compared?}
-    \item \textbf{Metrics} \placeholder{How did you measure the outcome?}
-  \end{itemize}
-\end{frame}
+\begin{frame}[plain,t]
+  \vspace*{2mm}
+  {\LARGE\bfseries Will the criteria hold on new cases?\par}
+  \vspace{10mm}
 
-\begin{frame}{Results}
-  \placeholder{Present one measured finding with its sample size and uncertainty.
-  Add a figure or table when it makes the result easier to interpret.}
-\end{frame}
+  {\large\bfseries What the pilots showed\par}
+  \vspace{1.5mm}
+  The first eight decisions all earned approval. A decision criterion appeared in round 4, after three rejections in round 3.
 
-\begin{frame}{Limitations and Takeaway}
-  \begin{itemize}
-    \item \placeholder{Name a failure case or a limitation of the evaluation.}
-    \item \placeholder{State what the evidence supports and what readers should take away.}
-  \end{itemize}
+  \vspace{8mm}
+  {\large\bfseries Next test\par}
+  \vspace{1.5mm}
+  Repeat both tasks with human raters. Track when the rule set settles and whether it agrees with their ratings on unseen cases.
 \end{frame}
 
 \end{document}

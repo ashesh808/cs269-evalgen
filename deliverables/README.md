@@ -3,12 +3,10 @@
 | Deliverable | Source | Format |
 | --- | --- | --- |
 | Final paper | [main.tex](final-paper/main.tex) and [references.bib](final-paper/references.bib) | LaTeX article |
-| Final presentation | [main.tex](final-presentation/main.tex) | 16:9 Beamer |
-| Convergence slide | [PDF](final-presentation/convergence.pdf) and [source](final-presentation/convergence.tex) | Single 16:9 frame |
+| Final presentation | [PDF](final-presentation/convergence.pdf) and [Beamer source](final-presentation/main.tex) | Four 16:9 slides |
 
-Replace the bracketed prompts with your paper or slide content. Use the paper's bibliography file
-for citations and keep figures alongside the source that includes them. The starters use standard
-LaTeX classes so you can adapt them to the course's submission format.
+Replace the bracketed prompts in the paper with your findings. Use the paper's bibliography file
+for citations and keep figures alongside the source that includes them.
 
 ## Build locally
 
@@ -23,11 +21,14 @@ Each build writes `build/main.pdf` inside its own folder. With a TeX distributio
 `latexmk -pdf -outdir=build main.tex` from the corresponding folder. On Overleaf, create a project
 for each deliverable and upload the files from its folder.
 
-To build only the opening research-question slide, use `convergence.tex` as the entry point.
+## Five-minute talk
 
-```sh
-(cd deliverables/final-presentation && mkdir -p build && tectonic --outdir build convergence.tex)
-```
+| Time | Slide | Speaking cue |
+| --- | --- | --- |
+| 0:55 | Research question | Point out the icon on the left and the proposed lunch order on the right. Ask whether successive ratings lead to stable criteria within each task. |
+| 1:10 | How EvalLoop learns | Walk through generation, rating, and rule checks. Use the rejected clock badge to show how a specific preference becomes a candidate rule. |
+| 1:35 | Where the trials stopped | Follow the lines from round 1 to 4. The Design Loop kept the same four rules across its last two rounds and met its stability rule. Decision Loop had just added its first rule when it hit the cap. |
+| 1:20 | Will the criteria hold? | Explain what one AI-rated run per mode tells us. Propose repeated human-rated runs and a check against ratings on new examples. |
 
 ## Convergence pilots
 
