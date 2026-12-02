@@ -1,0 +1,15 @@
+build/
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.nav
+*.out
+*.snm
+*.synctex.gz
+*.toc
+*.vrb
+/final-paper/main.pdf
+/final-presentation/main.pdf
