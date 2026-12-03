@@ -284,9 +284,12 @@
   {\small\color{accent}\bfseries Autonomous agents\par}
   \vspace{1mm}
   {\LARGE\bfseries Would you trust an AI more if you knew\\
-  it understood your decision preferences?{\normalsize\footnotemark}\par}
-  \setbeamerfont{footnote}{size=\small}
-  \footnotetext{\hspace{0.35em}Measure trust by willingness to delegate more tasks.\rule[-2mm]{0pt}{2mm}}
+  it understood your decision preferences?\raisebox{0.5ex}{\small\textcolor{muted}{*}}\par}
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[anchor=south west,inner sep=0pt,font=\scriptsize,text=muted]
+      at ([xshift=11mm,yshift=4mm]current page.south west)
+      {* Measure trust by willingness to delegate more tasks.};
+  \end{tikzpicture}
 \end{frame}
 
 \begin{frame}[plain,c]
