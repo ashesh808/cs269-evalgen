@@ -1,299 +1,272 @@
-\documentclass[aspectratio=169]{beamer}
+% The final presentation, in the EvalLoop web app's dark theme from evalloop-theme.sty
+% Build: pdflatex -jobname=final_presentation main.tex
+\documentclass[aspectratio=169, 10pt, t, xcolor=table]{beamer}
 
-\usepackage{tikz}
+\usepackage{evalloop-theme}
 
-\definecolor{ink}{HTML}{173044}
-\definecolor{accent}{HTML}{176D70}
-\definecolor{muted}{HTML}{4E6574}
-\definecolor{guideline}{HTML}{D6E0E5}
-\setbeamercolor{normal text}{fg=ink}
-\setbeamercolor{structure}{fg=accent}
-\setbeamertemplate{navigation symbols}{}
-\setbeamertemplate{itemize item}{\raisebox{0.25ex}{\scriptsize\textbullet}}
-\setbeamersize{text margin left=11mm,text margin right=11mm}
-
+\venue{UCLA CS 269}
 \title{EvalLoop}
 \author{Ashesh Nepal and KK Thuwajit}
 \institute{UCLA CS 269}
 
-\newcommand{\heading}[1]{%
-  \vspace*{3mm}%
-  {\LARGE\bfseries #1\par}%
-}
-\newcommand{\modeheading}[2]{%
-  \vspace*{3mm}%
-  {\small\color{accent}\bfseries #1\par}%
-  \vspace{1mm}%
-  {\LARGE\bfseries #2\par}%
-}
+% Slide text never hyphenates
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+% A centered statement: an orange kicker, large light text and an amber underline
 \newcommand{\statement}[2]{%
-  {\small\color{accent}\bfseries #1\par}%
-  \vspace{4mm}%
-  {\fontsize{22}{27}\selectfont\bfseries #2\par}%
+  {\bfseries\fontsize{7.5}{9}\selectfont\color{elorange}\MakeUppercase{#1}\par}%
+  \vskip3mm
+  {\RaggedRight\bfseries\fontsize{22}{27}\selectfont\color{elbright}#2\par}%
+  \vskip4mm
+  {\color{elamber}\rule{13mm}{0.7mm}\par}%
 }
-\newcommand{\criteriachart}[1]{%
-  {\small Active criteria\par}%
-  \vspace{1mm}%
-  \begin{tikzpicture}[x=18mm,y=8mm,font=\small,text=ink]
-    \foreach \level in {0,1,2,3,4} {
-      \draw[guideline] (-0.12,\level) -- (3.15,\level);
-      \node[anchor=east] at (-0.2,\level) {\level};
+
+% Large light text inside a card or a column
+\newcommand{\bigtext}[1]{{\RaggedRight\bfseries\fontsize{20}{25}\selectfont\color{elbright}#1\par}}
+\newcommand{\subtext}[1]{{\fontsize{13}{17}\selectfont\color{eltext}#1\par}}
+
+% A screenshot in a thin frame
+\newcommand{\shot}[2]{%
+  {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}%
+    \fcolorbox{elline}{elcrust}{\includegraphics[width=\dimexpr\linewidth-0.8pt\relax,height=#2,keepaspectratio]{#1}}}}
+
+% A line chart over rounds, guidelines and labels in the theme's colors
+\newcommand{\roundchart}[5]{%
+  {\fontsize{10}{12}\selectfont\color{elmuted}#1\par}%
+  \vskip1.5mm
+  \begin{tikzpicture}[x=#2,y=#3,font=\small,text=eltext]
+    \foreach \level in {#4} {
+      \draw[elline] (-0.12,\level) -- (\lastx+0.15,\level);
+      \node[anchor=east,text=elmuted] at (-0.2,\level) {\level};
     }
-    \foreach \position/\round in {0/1,1/2,2/3,3/4} {
-      \node[anchor=north] at (\position,-0.12) {\round};
+    \foreach \position in {0,...,\lastx} {
+      \pgfmathtruncatemacro{\round}{\position+1}
+      \node[anchor=north,text=elmuted] at (\position,\ylow) {\round};
     }
-    \node[anchor=north] at (1.5,-0.70) {Round};
-    \draw[accent,line width=1.15pt] plot[mark=*,mark size=1.85pt] coordinates {#1};
-  \end{tikzpicture}%
-}
+    \node[anchor=north,text=elmuted] at (\lastx/2,\ylabel) {Round};
+    \draw[elorange,line width=1.2pt] plot[mark=*,mark size=1.9pt,mark options={fill=elamber,draw=elamber}]
+      coordinates {#5};
+  \end{tikzpicture}}
 
 \begin{document}
 
-\begin{frame}[plain,c]
-  \relax
-  {\color{accent}\rule{17mm}{1.05pt}\par}
-  \vspace{3mm}
-  {\fontsize{40}{43}\selectfont\bfseries EvalLoop\par}
-  \vspace{4mm}
-  {\Large\bfseries\insertauthor\par}
-  \vspace{2.5mm}
-  {\large UCLA CS 269\par}
-  {\normalsize\color{muted}Communicating with Computers\par}
+\begin{frame}[plain, noframenumbering]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[elorange] (current page.north west) rectangle ([xshift=3.2mm]current page.south west);
+    \fill[elamber] ([xshift=3.2mm]current page.north west) rectangle ([xshift=4mm]current page.south west);
+  \end{tikzpicture}
+  \vskip18mm
+  \hskip4mm\begin{minipage}{0.88\textwidth}
+    {\bfseries\fontsize{6.5}{8}\selectfont\color{elorange}UCLA CS 269 \textperiodcentered\ COMMUNICATING WITH COMPUTERS\par}
+    \vskip5mm
+    \begin{minipage}[c]{16mm}\includegraphics[width=16mm]{assets/logo}\end{minipage}\hskip4mm%
+    \begin{minipage}[c]{0.8\textwidth}
+      {\RaggedRight\bfseries\fontsize{30}{34}\selectfont\color{elbright}EvalLoop\par}
+    \end{minipage}
+    \vskip6mm
+    \tikz\fill[elamber] (0, 0) rectangle (13mm, 0.8mm);
+    \vskip6mm
+    \begin{columns}[T, onlytextwidth]
+      \begin{column}{0.3\textwidth}\begin{card}{}\large\bfseries\color{elbright}Ashesh Nepal\end{card}\end{column}
+      \begin{column}{0.3\textwidth}\begin{card}{}\large\bfseries\color{elbright}KK Thuwajit\end{card}\end{column}
+      \begin{column}{0.3\textwidth}\end{column}
+    \end{columns}
+  \end{minipage}
 \end{frame}
 
-\begin{frame}[plain,c]
-  \modeheading{EvalGen}{Criteria Drift}
-  \vspace{4mm}
-  {\fontsize{22}{27}\selectfont\bfseries
-  Human evaluation criteria evolve\\
-  as people encounter new samples.\par}
-  \vspace{4mm}
-  {\small\color{muted}\href{https://doi.org/10.1145/3654777.3676450}{Shankar et al.\ \textperiodcentered{} UIST 2024}\par}
+\kicker{EvalGen}
+
+\begin{frame}{Criteria Drift}
+  \vskip12mm
+  \bigtext{Human evaluation criteria evolve\\as people encounter new samples.}
+  \vskip5mm
+  {\fontsize{8}{10}\selectfont\href{https://doi.org/10.1145/3654777.3676450}{\color{elmuted}Shankar et al.\ \textperiodcentered{} UIST 2024}\par}
 \end{frame}
 
-\begin{frame}[plain,c]
-  \modeheading{EvalGen vs. EvalLoop}{Change 1}
-  \vspace{4mm}
-  {\fontsize{22}{27}\selectfont\bfseries
-  Humans generate criteria by\\
-  grading samples alone.\par}
-  \vspace{3mm}
-  {\large EvalLoop handles criteria setup.\par}
+\kicker{EvalGen vs.\ EvalLoop}
+
+\begin{frame}{Change 1}
+  \vskip12mm
+  \bigtext{Humans generate criteria by\\grading samples alone.}
+  \vskip5mm
+  \begin{takeaway}[elorange]{EvalLoop}handles criteria setup.\end{takeaway}
 \end{frame}
 
-\begin{frame}[plain,c]
-  \modeheading{EvalGen vs. EvalLoop}{Change 2}
-  \vspace{4mm}
-  {\fontsize{22}{27}\selectfont\bfseries
-  Criteria are automatically updated\\
-  over repeated rounds.\par}
+\begin{frame}{Change 2}
+  \vskip12mm
+  \bigtext{Criteria are automatically updated\\over repeated rounds.}
 \end{frame}
 
-\begin{frame}[plain,c]
-  \statement{Research question}{Do human evaluation criteria converge\\
-  through repeated sample evaluation?}
+\begin{frame}[c]
+  \statement{Research question}{Do human evaluation criteria converge\\through repeated sample evaluation?}
 \end{frame}
 
-\begin{frame}[plain,c]
-  \modeheading{EvalLoop}{Two application domains}
-  \vspace{9mm}
-  \begin{columns}[T,onlytextwidth]
-    \column{0.46\textwidth}
-    {\Large\bfseries Design Loop\par}
-    \vspace{2mm}
-    {\large Design preferences\par}
+\kicker{EvalLoop}
 
-    \column{0.46\textwidth}
-    {\Large\bfseries Decision Loop\par}
-    \vspace{2mm}
-    {\large Agent decision preferences\par}
+\begin{frame}{Two application domains}
+  \vskip10mm
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{card}[elorange][equal height group=domains]{}\bigtext{Design Loop}\vskip1.5mm\subtext{Design preferences}\end{card}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{card}[elcyan][equal height group=domains]{}\bigtext{Decision Loop}\vskip1.5mm\subtext{Agent decision preferences}\end{card}
+    \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \heading{Design Loop}
-  \vspace{10mm}
-  {\large
-  \begin{itemize}
-    \setlength{\itemsep}{4mm}
-    \item Generate design drafts from a prompt.
-    \item Rate each draft from Hard No to Hard Yes.
-    \item Learn criteria from the ratings and use them to guide the next batch.
-  \end{itemize}}
+\kicker{Design Loop}
+
+\begin{frame}{Design Loop}
+  \vskip8mm
+  \begin{card}[elorange]{}\subtext{Generate design drafts from a prompt.}\end{card}
+  \begin{card}[elamber]{}\subtext{Rate each draft from \hardno{} to \hardyes.}\end{card}
+  \begin{card}[elgreen]{}\subtext{Learn criteria from the ratings and use them to guide the next batch.}\end{card}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \modeheading{Design Loop}{Experiment prompt}
-  \vspace{11mm}
-  {\raggedright\Large
-    \textquotedblleft{}Design an icon for file explorer.\textquotedblright{}\par}
+\begin{frame}{Experiment prompt}
+  \vskip12mm
+  \begin{card}[elamber]{}\bigtext{\textquotedblleft{}Design an icon for file explorer.\textquotedblright{}}\end{card}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \modeheading{Design Loop}{Interface}
-  \vspace{3mm}
+\begin{frame}{Interface}
+  \vskip3mm
   \centering
-  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/design-file-explorer.png}
+  \shot{assets/design-file-explorer.png}{58mm}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \modeheading{Design Loop}{Results}
-  \vspace{6mm}
-  \begin{columns}[c,onlytextwidth]
-    \column{0.59\textwidth}
-    {\small Drafts rated Yes or Hard Yes\par}
-    \vspace{1mm}
-    \begin{tikzpicture}[x=14mm,y=4mm,font=\small,text=ink]
-      \foreach \level in {0,2,4,6,8} {
-        \draw[guideline] (-0.12,\level) -- (4.15,\level);
-        \node[anchor=east] at (-0.2,\level) {\level};
-      }
-      \foreach \position/\round in {0/1,1/2,2/3,3/4,4/5} {
-        \node[anchor=north] at (\position,-0.24) {\round};
-      }
-      \node[anchor=north] at (2,-1.40) {Round};
-      \draw[accent,line width=1.15pt] plot[mark=*,mark size=1.85pt]
-        coordinates {(0,1) (1,1) (2,6) (3,7) (4,8)};
-    \end{tikzpicture}
-
-    \column{0.36\textwidth}
-    {\Large\bfseries All 8 drafts accepted\par}
-    \vspace{2mm}
-    {\large Round 5\par}
+\begin{frame}{Results}
+  \vskip8mm
+  \begin{columns}[c, onlytextwidth]
+    \begin{column}{0.59\textwidth}
+      \def\lastx{4}\def\ylow{-0.24}\def\ylabel{-1.4}
+      \roundchart{Drafts rated Yes or Hard Yes}{17mm}{5mm}{0,2,4,6,8}{(0,1) (1,1) (2,6) (3,7) (4,8)}
+    \end{column}
+    \begin{column}{0.36\textwidth}
+      \begin{card}[elgreen]{}\bigtext{All 8 drafts accepted}\vskip1.5mm\subtext{Round 5}\end{card}
+    \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \heading{Decision Loop}
-  \vspace{10mm}
-  {\large
-  \begin{itemize}
-    \setlength{\itemsep}{4mm}
-    \item Set the task scope and the information the agent can see.
-    \item Rate proposed actions in scenarios that vary one factor at a time.
-    \item Select \textbf{I'm done} to generate a decision policy from your ratings.
-  \end{itemize}}
+\kicker{Decision Loop}
+
+\begin{frame}{Decision Loop}
+  \vskip8mm
+  \begin{card}[elcyan]{}\subtext{Set the task scope and the information the agent can see.}\end{card}
+  \begin{card}[elblue]{}\subtext{Rate proposed actions in scenarios that vary one factor at a time.}\end{card}
+  \begin{card}[elgreen]{}\subtext{Select \term{I'm done} to generate a decision policy from your ratings.}\end{card}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \modeheading{Decision Loop}{Experiment prompt}
-  \vspace{11mm}
-  {\Large \textquotedblleft{}Get me lunch from DoorDash before my next meeting.\textquotedblright{}\par}
-  \vspace{7mm}
-  {\small\color{accent}\bfseries Information available to the agent\par}
-  \vspace{2mm}
-  {\large \$20 budget, 35 minutes, simulated DoorDash listings\par}
+\begin{frame}{Experiment prompt}
+  \vskip10mm
+  \begin{card}[elcyan]{}\bigtext{\textquotedblleft{}Get me lunch from DoorDash before my next meeting.\textquotedblright{}}\end{card}
+  \begin{card}[elmuted]{}
+    {\bfseries\fontsize{7.5}{9}\selectfont\color{elorange}INFORMATION AVAILABLE TO THE AGENT\par}
+    \vskip1.5mm
+    \subtext{\$20 budget, 35 minutes, simulated DoorDash listings}
+  \end{card}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \modeheading{Decision Loop}{Interface}
-  \vspace{3mm}
+\begin{frame}{Interface}
+  \vskip3mm
   \centering
-  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/doordash-run.png}
+  \shot{assets/doordash-run.png}{58mm}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \modeheading{Decision Loop}{Results}
-  \vspace{4mm}
-  {\large 25 rated decisions across 7 batches\par}
-  \vspace{4mm}
+\begin{frame}{Results}
+  \framesubtitle{25 rated decisions across 7 batches}
+  \vskip5mm
   \centering
-  \includegraphics[width=\linewidth,height=51mm,keepaspectratio]{assets/doordash-policy.png}
+  \shot{assets/doordash-policy.png}{50mm}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \modeheading{Decision Loop}{Convergence pilot results}
-  \vspace{6mm}
-  \begin{columns}[c,onlytextwidth]
-    \column{0.59\textwidth}
-    \criteriachart{(0,0) (1,0) (2,0) (3,1)}
-
-    \column{0.36\textwidth}
-    {\Large\bfseries Round limit reached\par}
-    \vspace{2mm}
-    {\large 1 active criterion\par}
+\begin{frame}{Convergence pilot results}
+  \vskip8mm
+  \begin{columns}[c, onlytextwidth]
+    \begin{column}{0.59\textwidth}
+      \def\lastx{3}\def\ylow{-0.12}\def\ylabel{-0.7}
+      \roundchart{Active criteria}{22mm}{9.5mm}{0,1,2,3,4}{(0,0) (1,0) (2,0) (3,1)}
+    \end{column}
+    \begin{column}{0.36\textwidth}
+      \begin{card}[elamber]{}\bigtext{Round limit reached}\vskip1.5mm\subtext{1 active criterion}\end{card}
+    \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}[plain,c]
-  \statement{Preliminary findings}{Experiment outcomes}
-  \vspace{9mm}
-  \begin{columns}[T,onlytextwidth]
-    \column{0.46\textwidth}
-    {\small\color{accent}\bfseries Design Loop (file explorer icon)\par}
-    \vspace{1mm}
-    {\LARGE\bfseries All 8 drafts accepted\par}
-    \vspace{1mm}
-    {\large Round 5\par}
+\kicker{Preliminary findings}
 
-    \column{0.46\textwidth}
-    {\small\color{accent}\bfseries Decision Loop (DoorDash)\par}
-    \vspace{1mm}
-    {\LARGE\bfseries Policy generated\par}
-    \vspace{1mm}
-    {\large 25 ratings across 7 batches\par}
+\begin{frame}{Experiment outcomes}
+  \vskip10mm
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{card}[elorange][equal height group=outcomes]{}
+        {\bfseries\fontsize{7.5}{9}\selectfont\color{elorange}DESIGN LOOP (FILE EXPLORER ICON)\par}
+        \vskip2mm\bigtext{All 8 drafts accepted}\vskip1.5mm\subtext{Round 5}
+      \end{card}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{card}[elcyan][equal height group=outcomes]{}
+        {\bfseries\fontsize{7.5}{9}\selectfont\color{elcyan}DECISION LOOP (DOORDASH)\par}
+        \vskip2mm\bigtext{Policy generated}\vskip1.5mm\subtext{25 ratings across 7 batches}
+      \end{card}
+    \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}[plain,c]
-  \statement{Preliminary qualitative findings}{For straightforward tasks,\\
-  newer models appear to infer\\
-  human intent quite well.}
-  \vspace{4mm}
-  {\large Example from the CER experiment\par}
+\begin{frame}[c]
+  \statement{Preliminary qualitative findings}{For straightforward tasks,\\newer models appear to infer\\human intent quite well.}
+  \subtext{Example from the CER experiment}
 \end{frame}
 
-\begin{frame}[plain,c]
+\begin{frame}[c]
   \statement{Preliminary qualitative findings}{Criteria drift may be user-dependent.}
-  \vspace{8mm}
-  \begin{columns}[T,onlytextwidth]
-    \column{0.46\textwidth}
-    {\Large\bfseries KK\par}
-    \vspace{2mm}
-    {\large More consistent judgments\par}
-
-    \column{0.46\textwidth}
-    {\Large\bfseries Ashesh\par}
-    \vspace{2mm}
-    {\large More receptive to creative interpretations\par}
+  \begin{columns}[T, onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{card}[elorange][equal height group=users]{}\bigtext{KK}\vskip1.5mm\subtext{More consistent judgments}\end{card}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{card}[elcyan][equal height group=users]{}\bigtext{Ashesh}\vskip1.5mm\subtext{More receptive to creative interpretations}\end{card}
+    \end{column}
   \end{columns}
 \end{frame}
 
-\begin{frame}[plain,c]
-  \statement{Preliminary qualitative findings}{A single judgment may reflect\\
-  preferences about multiple features.}
-  \vspace{4mm}
-  {\large Repeated rounds may help isolate individual preferences.\par}
+\begin{frame}[c]
+  \statement{Preliminary qualitative findings}{A single judgment may reflect\\preferences about multiple features.}
+  \subtext{Repeated rounds may help isolate individual preferences.}
 \end{frame}
 
-\begin{frame}[plain,c]
+\begin{frame}[c]
   \statement{Preliminary qualitative findings}{Judging decisions is HARD!}
-  \vspace{4mm}
-  {\large Even seemingly simple hypothetical decisions\\
-  required considerable cognitive effort.\par}
+  \subtext{Even seemingly simple hypothetical decisions\\required considerable cognitive effort.}
 \end{frame}
 
-\begin{frame}[plain,c]
-  \heading{Future questions}
-  \vspace{6mm}
-  {\small\color{accent}\bfseries Criteria convergence\par}
-  \vspace{1mm}
-  {\LARGE\bfseries What characteristics of a task determine\\
-  whether criteria converge?\par}
-  \vspace{6mm}
-  {\small\color{accent}\bfseries Autonomous agents\par}
-  \vspace{1mm}
-  {\LARGE\bfseries Would you trust an AI more if you knew\\
-  it understood your decision preferences?{\normalsize\footnotemark}\par}
-  \setbeamerfont{footnote}{size=\small}
-  \footnotetext{\hspace{0.35em}Measure trust by willingness to delegate more tasks.\rule[-2mm]{0pt}{2mm}}
+\kicker{Looking ahead}
+
+\begin{frame}{Future questions}
+  \vskip3mm
+  \begin{card}[elorange]{}
+    {\bfseries\fontsize{7.5}{9}\selectfont\color{elorange}CRITERIA CONVERGENCE\par}
+    \vskip2mm{\RaggedRight\bfseries\fontsize{15}{18}\selectfont\color{elbright}What characteristics of a task determine whether criteria converge?\par}
+  \end{card}
+  \begin{card}[elcyan]{}
+    {\bfseries\fontsize{7.5}{9}\selectfont\color{elcyan}AUTONOMOUS AGENTS\par}
+    \vskip2mm{\RaggedRight\bfseries\fontsize{15}{18}\selectfont\color{elbright}Would you trust an AI more if you knew it understood your decision preferences?\par}
+    \vskip1.5mm{\fontsize{8}{10}\selectfont\color{elmuted}Measure trust by willingness to delegate more tasks.\par}
+  \end{card}
 \end{frame}
 
-\begin{frame}[plain,c]
+\begin{frame}[plain, c, noframenumbering]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[elorange] (current page.north west) rectangle ([xshift=3.2mm]current page.south west);
+    \fill[elamber] ([xshift=3.2mm]current page.north west) rectangle ([xshift=4mm]current page.south west);
+  \end{tikzpicture}
   \centering
-  {\color{accent}\rule{13mm}{1.05pt}\par}
-  \vspace{3mm}
-  {\fontsize{36}{40}\selectfont\bfseries Thank you\par}
+  \includegraphics[width=14mm]{assets/logo}\par
+  \vskip5mm
+  {\bfseries\fontsize{32}{36}\selectfont\color{elbright}Thank you\par}
+  \vskip5mm
+  {\color{elamber}\rule{13mm}{0.7mm}\par}
 \end{frame}
 
 \end{document}
