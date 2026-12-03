@@ -3,6 +3,7 @@
 \documentclass[aspectratio=169, 10pt, t, xcolor=table]{beamer}
 
 \usepackage{evalloop-theme}
+\usepackage[noend]{algpseudocode}
 
 \venue{UCLA CS 269}
 \title{EvalLoop}
@@ -25,6 +26,61 @@
 % Large light text inside a card or a column
 \newcommand{\bigtext}[1]{{\RaggedRight\bfseries\fontsize{20}{25}\selectfont\color{elbright}#1\par}}
 \newcommand{\subtext}[1]{{\fontsize{13}{17}\selectfont\color{eltext}#1\par}}
+
+% A numbered observation: a large orange number beside the statement
+\newcommand{\observation}[2]{%
+  \begin{minipage}[c]{12mm}{\bfseries\fontsize{24}{28}\selectfont\color{elorange}\##1}\end{minipage}%
+  \begin{minipage}[c]{\dimexpr\linewidth-12mm}{\RaggedRight\bfseries\fontsize{17}{21}\selectfont\color{elbright}#2\par}\end{minipage}}
+
+% The EvalLoop loop as pseudocode, at a font size and leading given in points
+\algrenewcommand\alglinenumber[1]{{\color{elmuted}#1}}
+\algrenewcommand\algorithmiccomment[1]{\hfill{\color{elmuted}\(\triangleright\) #1}}
+\algrenewcommand\algorithmicfor{\textbf{\color{elorange}for}}
+\algrenewcommand\algorithmicdo{\textbf{\color{elorange}do}}
+\algrenewcommand\algorithmicif{\textbf{\color{elorange}if}}
+\algrenewcommand\algorithmicthen{\textbf{\color{elorange}then}}
+\algrenewcommand\algorithmicreturn{\textbf{\color{elorange}return}}
+\newcommand{\phase}[2]{\textcolor{#1}{\bfseries #2}}
+\newcommand{\loopcode}[2]{%
+  {\fontsize{#1}{#2}\selectfont\color{eltext}
+  \begin{algorithmic}[1]
+    \State $L_c, L_f \gets \emptyset$ \Comment{coarse and fine criteria}
+    \For{round $t = 1, \dots, t_{\max}$}
+      \State draft from $q$, keep drafts that follow every criterion \Comment{\phase{elorange}{draft}}
+      \State the person grades each: \hardno, \softno, \softyes{} or \hardyes \Comment{\phase{elgreen}{grade}}
+      \For{level $\ell \in \{c, f\}$} \Comment{\phase{elcyan}{update}}
+        \State $P, N \gets$ positives and negatives in the window
+        \State drop criteria a positive breaks \Comment{remove}
+        \State $T \gets$ negatives passing every criterion \Comment{targets}
+        \State $K \gets$ LLM proposes criteria splitting $P$ from $T$ \Comment{propose}
+        \State keep each $k \in K$ no positive breaks \Comment{necessity}
+        \State add $k$ to $L_\ell$ if it fails $\ge s_\ell$ targets \Comment{admit}
+      \EndFor
+      \If{$L_c, L_f$ unchanged for $r$ rounds} \textbf{stop} \EndIf
+    \EndFor
+    \State \Return $L_c, L_f$
+  \end{algorithmic}\par}}
+
+% The loop as a cycle: the LLM drafts, the person grades, the criteria update
+\tikzset{
+  step/.style={draw=#1, fill=elmantle, line width=0.6pt, rounded corners=2pt, align=center,
+    minimum width=17mm, minimum height=9mm, text=elbright, font=\footnotesize\bfseries},
+  flow/.style={-{Stealth[length=2mm]}, line width=0.8pt, draw=elrule},
+  tag/.style={font=\scriptsize, text=elmuted, align=center},
+}
+\newcommand{\loopfigure}{%
+  \begin{tikzpicture}
+    \node[step=elmuted, minimum height=6mm, font=\footnotesize] (q) at (0, 2.85) {prompt $q$};
+    \node[step=elorange] (draft) at (0, 1.55) {Draft\\[-0.5mm]{\tiny\mdseries\color{elmuted}the LLM}};
+    \node[step=elgreen] (grade) at (1.45, -0.4) {Grade\\[-0.5mm]{\tiny\mdseries\color{elmuted}the person}};
+    \node[step=elcyan] (update) at (-1.45, -0.4) {Update\\[-0.5mm]{\tiny\mdseries\color{elmuted}$L_c$ then $L_f$}};
+    \node[step=elamber, minimum height=6mm, font=\footnotesize] (out) at (0.75, -1.95) {criteria $L_c, L_f$};
+    \draw[flow] (q) -- (draft);
+    \draw[flow] (draft.east) to[bend left=40] node[tag, left, pos=0.55] {drafts} (grade.north);
+    \draw[flow] (grade.west) -- node[tag, below] {verdicts} (update.east);
+    \draw[flow] (update.north) to[bend left=40] node[tag, right, pos=0.45] {criteria} (draft.west);
+    \draw[flow] (update.south) |- node[tag, left, pos=0.3] {stable\\$r$ rounds} (out.west);
+  \end{tikzpicture}}
 
 % A screenshot in a thin frame
 \newcommand{\shot}[2]{%
@@ -77,32 +133,50 @@
 
 \kicker{EvalGen}
 
-\begin{frame}{Criteria Drift}
+\begin{frame}{Criteria drift}
   \vskip12mm
-  \bigtext{Human evaluation criteria evolve\\as people encounter new samples.}
+  \bigtext{Human evaluation criteria change\\over the course of an evaluation.}
   \vskip5mm
-  {\fontsize{8}{10}\selectfont\href{https://doi.org/10.1145/3654777.3676450}{\color{elmuted}Shankar et al.\ \textperiodcentered{} UIST 2024}\par}
+  {\fontsize{9}{11}\selectfont\href{https://doi.org/10.1145/3654777.3676450}{\color{elmuted}Shankar et al.\ \textperiodcentered{} EvalGen \textperiodcentered{} UIST 2024}\par}
 \end{frame}
 
-\kicker{EvalGen vs.\ EvalLoop}
-
-\begin{frame}{Change 1}
-  \vskip12mm
-  \bigtext{Humans generate criteria by\\grading samples alone.}
-  \vskip5mm
-  \begin{takeaway}[elorange]{EvalLoop}handles criteria setup.\end{takeaway}
-\end{frame}
-
-\begin{frame}{Change 2}
-  \vskip12mm
-  \bigtext{Criteria are automatically updated\\over repeated rounds.}
+\begin{frame}{Observations}
+  \vskip8mm
+  \begin{card}[elorange]{}
+    \observation{1}{Users tend to develop new criteria as samples come in.}
+  \end{card}
+  \vskip1mm
+  \begin{card}[elamber]{}
+    \observation{2}{Criteria drift is the user's own opinions not being settled yet.}
+  \end{card}
 \end{frame}
 
 \begin{frame}[c]
-  \statement{Research question}{Do human evaluation criteria converge\\through repeated sample evaluation?}
+  \statement{Research question}{Can we design a system that learns\\human preferences as user criteria\\converge with more samples?}
+\end{frame}
+
+\begin{frame}[c]
+  \statement{Hypothesis}{Humans develop \textcolor{elamber}{sufficient} conditions\\as criteria over time, and we can\\approximate them by learning\\\textcolor{elamber}{necessary} conditions.}
 \end{frame}
 
 \kicker{EvalLoop}
+
+\begin{frame}{Solution}
+  \vskip4mm
+  \begin{card}[elorange]{}\loopcode{9}{11}\end{card}
+\end{frame}
+
+\begin{frame}{Solution}
+  \vskip4mm
+  \begin{columns}[c, onlytextwidth]
+    \begin{column}{0.63\textwidth}
+      \begin{card}[elorange]{}\loopcode{7}{9.5}\end{card}
+    \end{column}
+    \begin{column}{0.35\textwidth}
+      \centering\loopfigure
+    \end{column}
+  \end{columns}
+\end{frame}
 
 \begin{frame}{Two application domains}
   \vskip10mm
@@ -241,7 +315,6 @@
   \subtext{Even seemingly simple hypothetical decisions\\required considerable cognitive effort.}
 \end{frame}
 
-<<<<<<< HEAD
 \kicker{Looking ahead}
 
 \begin{frame}{Future questions}
@@ -252,28 +325,13 @@
   \end{card}
   \begin{card}[elcyan]{}
     {\bfseries\fontsize{7.5}{9}\selectfont\color{elcyan}AUTONOMOUS AGENTS\par}
-    \vskip2mm{\RaggedRight\bfseries\fontsize{15}{18}\selectfont\color{elbright}Would you trust an AI more if you knew it understood your decision preferences?\par}
-    \vskip1.5mm{\fontsize{8}{10}\selectfont\color{elmuted}Measure trust by willingness to delegate more tasks.\par}
+    \vskip2mm{\RaggedRight\bfseries\fontsize{15}{18}\selectfont\color{elbright}Would you trust an AI more if you knew it understood your decision preferences?\raisebox{0.6ex}{\small\color{elmuted}*}\par}
   \end{card}
-=======
-\begin{frame}[plain,c]
-  \heading{Future questions}
-  \vspace{6mm}
-  {\small\color{accent}\bfseries Criteria convergence\par}
-  \vspace{1mm}
-  {\LARGE\bfseries What characteristics of a task determine\\
-  whether criteria converge?\par}
-  \vspace{6mm}
-  {\small\color{accent}\bfseries Autonomous agents\par}
-  \vspace{1mm}
-  {\LARGE\bfseries Would you trust an AI more if you knew\\
-  it understood your decision preferences?\raisebox{0.5ex}{\small\textcolor{muted}{*}}\par}
-  \begin{tikzpicture}[remember picture,overlay]
-    \node[anchor=south west,inner sep=0pt,font=\scriptsize,text=muted]
-      at ([xshift=11mm,yshift=4mm]current page.south west)
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=south west, inner sep=0pt, font=\scriptsize, text=elmuted]
+      at ([xshift=7mm, yshift=7mm]current page.south west)
       {* Measure trust by willingness to delegate more tasks.};
   \end{tikzpicture}
->>>>>>> 661c1ef029930cd6f88db74f18e9eedeec7b7c6a
 \end{frame}
 
 \begin{frame}[plain, c, noframenumbering]
