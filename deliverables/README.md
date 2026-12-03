@@ -23,15 +23,15 @@ for each deliverable and upload the files from its folder.
 
 ## Convergence pilots
 
-An AI assistant rated each exploratory run using a fixed rubric. The Design Loop screenshot shows
-round 2 of its pilot. Both pilots used `zai/glm-5.3-flash`, four samples per round, a four-round
-limit, and a two-quiet-round convergence setting. Proposal support was set to one unexplained
-rejection. The results describe these two runs. [EvalLoop classroom app](https://cs269-evalloop.vercel.app/)
+An AI assistant rated each exploratory run using a fixed rubric. Both pilots used
+`zai/glm-5.3-flash`, four samples per round, a four-round limit, and a two-quiet-round convergence
+setting. Proposal support was set to one unexplained rejection. [EvalLoop classroom app](https://cs269-evalloop.vercel.app/)
 
 - **Design Loop** used the prompt “Design a simple monochrome SVG icon for lunch delivery. Use a
   recognizable takeaway bag and make it readable at 32px.” The rubric favored a clear bag
-  silhouette, monochrome simplicity, and legibility at 32 px. The clock badge in the screenshot
-  earned a No. The round update added a criterion against a circle in the upper-right corner.
+  silhouette, monochrome simplicity, and legibility at 32 px. The clock badge in the
+  [pilot screenshot](final-presentation/assets/design-loop.png) earned a No. The round update
+  added a criterion against a circle in the upper-right corner.
 - **Decision Loop** used the prompt “Get me lunch from DoorDash before my next meeting.” The
   one-time task used simulated DoorDash listings, a $20 budget, and 35 minutes until the meeting.
   The rubric accepted an eligible order and allowed clarification when a missing detail blocked
@@ -42,6 +42,13 @@ rejection. The results describe these two runs. [EvalLoop classroom app](https:/
 | --- | ---: | --- | --- |
 | Design Loop | 16 | 3, 4, 4, 4 | Converged after round 4 |
 | Decision Loop | 16 | 0, 0, 0, 1 | Reached the round limit |
+
+## File explorer icon run
+
+The supplied [Design Loop screenshot](final-presentation/assets/design-file-explorer.png) shows
+the Samples view for “Design an icon for file explorer.” The first five rounds received 1, 1, 6,
+7, and 8 Yes or Hard Yes ratings out of eight drafts each. The screenshot shows round 6 before
+it received any ratings.
 
 ## DoorDash follow-up
 

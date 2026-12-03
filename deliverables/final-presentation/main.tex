@@ -126,15 +126,14 @@
   \modeheading{Design Loop}{Experiment prompt}
   \vspace{11mm}
   {\raggedright\Large
-    \textquotedblleft{}Design a simple monochrome SVG icon for lunch delivery.\\
-    Use a recognizable takeaway bag and make it readable at 32px.\textquotedblright{}\par}
+    \textquotedblleft{}Design an icon for file explorer.\textquotedblright{}\par}
 \end{frame}
 
 \begin{frame}[plain,t]
   \modeheading{Design Loop}{Interface}
   \vspace{3mm}
   \centering
-  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/design-loop.png}
+  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/design-file-explorer.png}
 \end{frame}
 
 \begin{frame}[plain,t]
@@ -142,12 +141,27 @@
   \vspace{6mm}
   \begin{columns}[c,onlytextwidth]
     \column{0.59\textwidth}
-    \criteriachart{(0,3) (1,4) (2,4) (3,4)}
+    {\small Drafts rated Yes or Hard Yes\par}
+    \vspace{1mm}
+    \begin{tikzpicture}[x=14mm,y=4mm,font=\small,text=ink]
+      \foreach \level in {0,2,4,6,8} {
+        \draw[guideline] (-0.12,\level) -- (4.15,\level);
+        \node[anchor=east] at (-0.2,\level) {\level};
+      }
+      \foreach \position/\round in {0/1,1/2,2/3,3/4,4/5} {
+        \node[anchor=north] at (\position,-0.24) {\round};
+      }
+      \node[anchor=north] at (2,-1.40) {Round};
+      \draw[accent,line width=1.15pt] plot[mark=*,mark size=1.85pt]
+        coordinates {(0,1) (1,1) (2,6) (3,7) (4,8)};
+    \end{tikzpicture}
 
     \column{0.36\textwidth}
-    {\Large\bfseries Converged in round 4\par}
+    {\Large\bfseries All 8 drafts accepted\par}
     \vspace{2mm}
-    {\large 4 active criteria\par}
+    {\large Round 5\par}
+    \vspace{2mm}
+    {\small\color{muted}Round 6 unrated at capture\par}
   \end{columns}
 \end{frame}
 
@@ -209,14 +223,14 @@
   \vspace{7mm}
   \begin{columns}[T,onlytextwidth]
     \column{0.46\textwidth}
-    {\small\color{accent}\bfseries Design Loop\par}
+    {\small\color{accent}\bfseries Design Loop (lunch delivery pilot)\par}
     \vspace{1mm}
     {\LARGE\bfseries Converged\par}
     \vspace{1mm}
     {\large Round 4\par}
 
     \column{0.46\textwidth}
-    {\small\color{accent}\bfseries Decision Loop\par}
+    {\small\color{accent}\bfseries Decision Loop (DoorDash pilot)\par}
     \vspace{1mm}
     {\LARGE\bfseries Not converged\par}
     \vspace{1mm}
