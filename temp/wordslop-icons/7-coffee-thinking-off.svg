@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bean" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3e2723"/>
+      <stop offset="100%" stop-color="#1b0a05"/>
+    </linearGradient>
+    <linearGradient id="flameGrad" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ff6600"/>
+      <stop offset="100%" stop-color="#ffcc00"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Bean outline -->
+  <path d="M128 48
+           C170 48 208 88 208 144
+           C208 200 176 208 128 208
+           C80 208 48 200 48 144
+           C48 88 86 48 128 48Z"
+        fill="url(#bean)" stroke="#1b0a05" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- Bean center crack -->
+  <path d="M128 48 C112 80 104 144 128 208"
+        fill="none" stroke="#1b0a05" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Flame core -->
+  <path d="M128 64
+           C150 96 148 136 128 160
+           C108 136 106 96 128 64Z"
+        fill="url(#flameGrad)" stroke="#ff6600" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- Flame tip highlight -->
+  <path d="M128 76
+           C140 98 138 124 128 144
+           C118 124 116 98 128 76Z"
+        fill="#ffe8a0"/>
+</svg>

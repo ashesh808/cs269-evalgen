@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <polygon fill="#FF8C00" points="64,16 96,48 80,80 64,96 48,80 32,48"/>
+  <polygon fill="#FFA500" points="64,16 96,48 80,80 64,96"/>
+  <polygon fill="#FFA500" points="64,16 32,48 48,80 64,96"/>
+  <polygon fill="#FFA500" points="64,96 48,80 48,64 64,76"/>
+  <polygon fill="#FFA500" points="64,96 80,80 80,64 64,76"/>
+  <polygon fill="#FFA500" points="32,48 48,80 48,64 32,64"/>
+  <polygon fill="#FFA500" points="96,48 80,80 80,64 96,64"/>
+  <polygon fill="#FFA500" points="32,48 16,32 32,64"/>
+  <polygon fill="#FFA500" points="96,48 112,32 96,64"/>
+  <polygon fill="#FFA500" points="16,32 32,48 16,16"/>
+  <polygon fill="#FFA500" points="112,32 96,48 112,16"/>
+  <polygon fill="#FFFFFF" points="48,80 48,64 64,76"/>
+  <polygon fill="#FFFFFF" points="80,80 80,64 64,76"/>
+  <polygon fill="#FFFFFF" points="48,64 48,80 32,64"/>
+  <polygon fill="#FFFFFF" points="80,64 80,80 96,64"/>
+  <polygon fill="#FFFFFF" points="16,32 32,48 16,16"/>
+  <polygon fill="#FFFFFF" points="112,32 96,48 112,16"/>
+</svg>

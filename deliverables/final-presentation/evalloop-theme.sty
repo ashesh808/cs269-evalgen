@@ -1,0 +1,126 @@
+% The EvalLoop beamer theme, in the web app's dark palette:
+% a dark slide, an orange strip on top, a kicker over a light title, an amber underline,
+% and dark cards with a colored bar on their left edge.
+\ProvidesPackage{evalloop-theme}[2026/12/01 EvalLoop slides]
+
+\RequirePackage[T1]{fontenc}
+\RequirePackage[sf]{quattrocento}
+\RequirePackage[varqu, scaled=0.95]{zi4}
+\RequirePackage{tikz}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{fontawesome5}
+\RequirePackage{booktabs}
+\RequirePackage{tabularx}
+\RequirePackage{ragged2e}
+\usetikzlibrary{arrows.meta, positioning, calc, fit, backgrounds, shadows}
+
+% The palette of the EvalLoop web app
+\definecolor{elbase}{HTML}{0D1017}
+\definecolor{elmantle}{HTML}{171D26}
+\definecolor{elcrust}{HTML}{0A0C12}
+\definecolor{elsurface}{HTML}{242C3A}
+\definecolor{elline}{HTML}{253040}
+\definecolor{elrule}{HTML}{464B5D}
+\definecolor{eltext}{HTML}{D1D1C7}
+\definecolor{elbright}{HTML}{EDEDE6}
+\definecolor{elmuted}{HTML}{8E959E}
+\definecolor{elorange}{HTML}{F5803E}
+\definecolor{elamber}{HTML}{FFB454}
+\definecolor{elcyan}{HTML}{39BAE6}
+\definecolor{elblue}{HTML}{73B8FF}
+\definecolor{elred}{HTML}{FF5370}
+\definecolor{elgreen}{HTML}{AAD94C}
+\definecolor{eldel}{HTML}{3A1820}
+\definecolor{eladd}{HTML}{25301A}
+
+\setbeamercolor{normal text}{fg=eltext, bg=elbase}
+\setbeamercolor{structure}{fg=elorange}
+\setbeamercolor{alerted text}{fg=elamber}
+\setbeamercolor{background canvas}{bg=elbase}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=7mm, text margin right=7mm}
+\setbeamerfont{normal text}{size=\small}
+\AtBeginDocument{\usebeamerfont{normal text}}
+
+\setbeamertemplate{itemize item}{\textcolor{elorange}{\raisebox{0.15em}{\scalebox{0.6}{$\blacksquare$}}}}
+\setbeamertemplate{itemize subitem}{\textcolor{elmuted}{\raisebox{0.15em}{\scalebox{0.5}{$\blacksquare$}}}}
+\setlength{\leftmargini}{1.1em}
+
+% The small uppercase label over each title, such as 01 · INTRODUCTION
+\makeatletter
+\gdef\el@kicker{}
+\newcommand{\kicker}[1]{\gdef\el@kicker{#1}}
+
+% The footer's left text, a placeholder until the venue is known
+\gdef\el@venue{VENUE}
+\newcommand{\venue}[1]{\gdef\el@venue{#1}}
+
+\setbeamertemplate{headline}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[elorange] (current page.north west) rectangle ([yshift=-1.2mm]current page.north east);
+  \end{tikzpicture}}
+
+\setbeamertemplate{frametitle}{%
+  \vskip4.5mm
+  {\bfseries\fontsize{6.5}{8}\selectfont\color{elorange}\MakeUppercase{\el@kicker}\par}
+  \vskip1.2mm
+  {\bfseries\fontsize{17}{20}\selectfont\color{elbright}\insertframetitle\par}
+  \ifx\insertframesubtitle\@empty\else
+    \vskip0.8mm
+    {\fontsize{8}{10}\selectfont\color{elmuted}\insertframesubtitle\par}
+  \fi
+  \vskip1.8mm
+  \nointerlineskip\moveright0pt\vbox{\hbox{\color{elamber}\rule{11mm}{0.5mm}}\nointerlineskip\vskip-0.42mm
+    \hbox{\color{elline}\rule{\textwidth}{0.35mm}}}
+  \vskip-3.5mm}
+
+\setbeamertemplate{footline}{%
+  \hbox to \paperwidth{\hskip7mm{\fontsize{5.5}{7}\selectfont\color{elmuted}\el@venue\ \textperiodcentered\ EvalLoop}\hfill
+    {\fontsize{5.5}{7}\selectfont\color{elmuted}\insertframenumber}\hskip7mm}\vskip3mm}
+\makeatother
+
+% A card: optional accent color for the bar on its left, then the card's title
+% and an optional second argument of tcolorbox options, such as equal height group=row
+\NewTColorBox{card}{O{elorange} O{} m}{enhanced, colback=elmantle, colframe=elline, boxrule=0.4pt, arc=2pt,
+  left=3.5mm, right=3mm, top=2.2mm, bottom=2.2mm, before skip=0pt, after skip=2.5mm,
+  borderline west={1.1mm}{0pt}{#1}, drop fuzzy shadow={black!60},
+  before upper={\RaggedRight\color{eltext}\ifx\relax#3\relax\else{\bfseries\color{elbright}\normalsize #3}\par\vskip1.5mm\fi}, #2}
+
+% A tinted strip for a takeaway or a research question
+\newtcolorbox{takeaway}[2][elamber]{enhanced, colback=elsurface, colframe=elline, boxrule=0.4pt, arc=2pt,
+  left=3.5mm, right=3mm, top=2mm, bottom=2mm, before skip=1mm, after skip=0pt,
+  borderline west={1.1mm}{0pt}{#1}, drop fuzzy shadow={black!60},
+  before upper={\RaggedRight\color{eltext}{\bfseries\color{elbright}#2\ \textemdash}\ }}
+
+% A bold lead-in, and muted text
+\newcommand{\term}[1]{{\bfseries\color{elbright}#1}}
+\newcommand{\muted}[1]{{\color{elmuted}#1}}
+
+% The four verdicts in the grading buttons' colors
+\newcommand{\hardno}{{\bfseries\color{elred}hard no}}
+\newcommand{\softno}{{\color{elred!70!elmuted}no}}
+\newcommand{\softyes}{{\color{elgreen!70!elmuted}yes}}
+\newcommand{\hardyes}{{\bfseries\color{elgreen}hard yes}}
+
+% A code card: \dctx, \ddel and \dadd each set one line
+\newtcolorbox{diffcard}[1]{enhanced, colback=elcrust, colframe=elline, boxrule=0.4pt, arc=2pt,
+  left=0pt, right=0pt, top=0pt, bottom=0.6mm, before skip=0pt, after skip=2mm,
+  drop fuzzy shadow={black!60},
+  before upper={{\ttfamily\scriptsize\color{elmuted}\hspace*{2mm}#1}\par\vskip0.4mm}}
+\newcommand{\dline}[4]{\par\nointerlineskip\noindent
+  {\setlength{\fboxsep}{0.6pt}\colorbox{#1}{\parbox{\dimexpr\linewidth-1.2pt}{\ttfamily\scriptsize\strut
+    \hspace*{1.5mm}{\color{#2}\makebox[1.2em][l]{#3}}\color{eltext}#4}}}}
+\newcommand{\dctx}[1]{\dline{elcrust}{elmuted}{}{#1}}
+\newcommand{\ddel}[1]{\dline{eldel}{elred}{-}{#1}}
+\newcommand{\dadd}[1]{\dline{eladd}{elgreen}{+}{#1}}
+
+% Tables: orange header, dark rules
+\arrayrulecolor{elline}
+\setlength{\aboverulesep}{0pt}
+\setlength{\belowrulesep}{0pt}
+\setlength{\extrarowheight}{2pt}
+\newcolumntype{L}{>{\RaggedRight\arraybackslash}X}
+% Numeric columns that share the width left over by the first column
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+\newcommand{\header}{\rowcolor{elorange}}
+\newcommand{\hd}[1]{\leavevmode{\color{elcrust}\bfseries #1}}
