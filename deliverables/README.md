@@ -3,7 +3,7 @@
 | Deliverable | Source | Format |
 | --- | --- | --- |
 | Final paper | [main.tex](final-paper/main.tex) and [references.bib](final-paper/references.bib) | LaTeX article |
-| Final presentation | [PDF](final-presentation/final_presentation.pdf) and [Beamer source](final-presentation/main.tex) | Nineteen 16:9 slides |
+| Final presentation | [PDF](final-presentation/final_presentation.pdf) and [Beamer source](final-presentation/main.tex) | Twenty-three 16:9 slides |
 
 Replace the bracketed prompts in the paper with your findings. Use the paper's bibliography file
 for citations and keep figures alongside the source that includes them.
