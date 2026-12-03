@@ -8,19 +8,23 @@ Criteria are never deleted, a removed or dropped one keeps its column so the tab
 import dataclasses
 import time
 from dataclasses import dataclass, field
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 Kind = Literal["must", "must_not"]
 Level = Literal["coarse", "fine"]
 Status = Literal["active", "removed", "dropped", "pending"]
-Phase = Literal["drafting", "grading", "updating", "converged", "stopped", "error", "ended"]
-Source = Literal["loop", "user"]
+Phase = Literal[
+    "drafting", "grading", "updating", "finishing", "converged", "stopped", "error", "ended"
+]
+# starter: a Decision Loop hypothesis written before any rating; it steers which situations are
+# generated and enters the policy only if the ratings confirm it when the person finishes
+Source = Literal["loop", "user", "starter"]
 Mode = Literal["design", "decision"]
 
 MODES: tuple[Mode, ...] = ("design", "decision")
 
 # Phases with work in flight, which a server restart cannot resume mid-way
-BUSY: tuple[str, ...] = ("drafting", "updating")
+BUSY: tuple[str, ...] = ("drafting", "updating", "finishing")
 
 
 def decision_text(situation: str, decision: str) -> str:
@@ -29,10 +33,15 @@ def decision_text(situation: str, decision: str) -> str:
 
 
 class Fact(TypedDict):
-    """One label/value fact a rater reads."""
+    """
+    One label/value fact a rater reads
+
+    source names the enabled source (or 'Provided by you') it is a reading of; legacy cards lack it
+    """
 
     label: str
     value: str
+    source: NotRequired[str]
 
 
 class Option(TypedDict):
@@ -40,6 +49,35 @@ class Option(TypedDict):
 
     label: str
     facts: list[Fact]
+    source: NotRequired[str]
+
+
+class ContextSource(TypedDict):
+    """One simulated source of information the agent may read, and the fields it offers."""
+
+    name: str
+    fields: list[str]
+
+
+class ContextFact(TypedDict):
+    """One fact the person states themselves; it reaches cards verbatim, never from a model."""
+
+    label: str
+    value: str
+
+
+class DecisionContext(TypedDict):
+    """
+    What a Decision Loop run is about and what the agent may know
+
+    scope: one_time is a direct task asked now; recurring is a standing duty the person opted into
+    sources: simulated sources the generator may take readings from; [] means none
+    facts: facts the person provided, injected into every card unchanged
+    """
+
+    scope: Literal["one_time", "recurring"]
+    sources: list[ContextSource]
+    facts: list[ContextFact]
 
 
 class Scenario(TypedDict):
@@ -138,6 +176,11 @@ class Run:
     next_criterion: int = 0
     created_at: float = field(default_factory=time.time)
     mode: Mode = "design"
+    # Fixed for the run's lifetime; None for design runs and for Decision runs saved before it
+    decision_context: DecisionContext | None = None
+    # A Decision run's policy header, written with its starter criteria; empty for older runs
+    domain: str = ""
+    objective: str = ""
 
     def round_samples(self, round_: int | None = None) -> list[Sample]:
         """
@@ -195,6 +238,22 @@ class Run:
         positives = [s for s in graded if s.verdict and keep(s, k_yes)]
         negatives = [s for s in graded if not s.verdict and not s.hard and keep(s, k_fine)]
         return positives, negatives
+
+    def judgments(self) -> tuple[list[Sample], list[Sample]]:
+        """
+        Every rated Decision Loop sample of the run, regardless of round or window
+
+        A shown sample without a rating, and anything never shown, is left out
+
+        Returns:
+            The agreed and the disagreed samples, newest first.
+        """
+        graded = sorted(
+            (s for s in self.samples if s.usable),
+            key=lambda s: (s.round, s.created_at),
+            reverse=True,
+        )
+        return [s for s in graded if s.verdict], [s for s in graded if not s.verdict]
 
     def active(self, level: Level | None = None) -> list[Criterion]:
         """The criteria the drafter currently follows, of one level or both."""
@@ -287,4 +346,9 @@ def from_dict(data: dict[str, object]) -> Run:
     fields = {k: v for k, v in raw.items() if k in run_keys}
     if fields.get("mode") not in MODES:
         fields["mode"] = "design"
+    if not isinstance(fields.get("decision_context"), dict):
+        fields["decision_context"] = None
+    for name in ("domain", "objective"):
+        if not isinstance(fields.get(name), str):
+            fields[name] = ""
     return Run(**fields, samples=samples, criteria=criteria)  # type: ignore[arg-type]

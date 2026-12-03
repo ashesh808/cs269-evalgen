@@ -1,23 +1,45 @@
+{% if context is none -%}
 The person wants to delegate this domain to an agent:
+{%- elif context.scope == "one_time" -%}
+The person asked an agent to do this one task now:
+{%- else -%}
+The person asked an agent to take on this recurring responsibility:
+{%- endif %}
 
 <domain>
 {{ prompt }}
 </domain>
+{%- if context is not none and context.facts %}
+
+The system adds these facts the person provided to every card, unchanged. They are not yours to write or change:
+{% for fact in context.facts -%}
+- {{ fact.label }}: {{ fact.value }}
+{% endfor -%}
+{% endif %}
+{%- if context is not none and not context.sources %}
+
+No source is enabled: leave facts and options empty.
+{%- endif %}
 
 Write one family of {{ size }} cards: the baseline and {{ variants }} variant{{ '' if variants == 1 else 's' }}.
 {% if decision_kind -%}
 The baseline's proposed action should be: {{ decision_kind }}.
 {% endif -%}
 Explore this aspect: {{ aspect }}.
-{% if early -%}
+{% if context is not none and not context.sources -%}
+Keep this family about what the agent can do with the request and any provided facts. Vary one proposed action or a genuine unknown that affects whether the task can proceed.
+{%- elif early -%}
 Keep this early baseline plain: one everyday trade-off between the options, only the facts that trade-off needs, and no extra context. Choose variants that each move a single part of that trade-off, such as one price, one time or the proposed action, so the person's ratings isolate it.
 {%- else -%}
 The baseline may carry richer context, so that facts can interact with one another. The variants still each change one value, chosen to test whether such an interaction matters.
 {%- endif %}
 Make it differ in setting, stakes and facts from the cards of this domain below.
+{%- if context is not none %}
+Take nothing from those cards or from the criteria as a fact: a value may only be a fresh hypothetical reading of a field of an enabled source, and what no enabled source or provided fact covers stays unknown.
+{%- endif %}
 {%- if criteria %}
 
-Criteria inferred so far. They are hypotheses, not rules: build cards that test their edges, their exceptions and cases where they may be wrong, and do not make the proposed action follow them just because they exist:
+Hypotheses about the person's preferences. None is confirmed, so they are not rules: build cards that test their edges, their exceptions and cases where they may be wrong, and do not make the proposed action follow them just because they exist:
 {% for criterion in criteria -%}
 - {{ criterion.label }}
 {% endfor -%}

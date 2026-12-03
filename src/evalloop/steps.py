@@ -14,11 +14,12 @@ from evalloop.prompts import render
 from evalloop.scenario import (
     MAX_TITLE_WORDS,
     MAX_VISIBLE_WORDS,
+    USER_SOURCE,
     ScenarioError,
     parse_group,
     reply_schema,
 )
-from evalloop.state import Criterion, Kind, Sample, Scenario
+from evalloop.state import Criterion, DecisionContext, Kind, Sample, Scenario
 
 SVG = re.compile(r"<svg\b.*?</svg>", re.S | re.I)
 
@@ -35,6 +36,19 @@ SHORT_TOKENS = 4096
 # A criterion naming a shown scenario describes that one case, not a property
 MENTIONS_SCENARIO = re.compile(
     r"\b(?:outputs?|scenarios?|situations?|cases?|examples?|samples?)\s*#?\d", re.I
+)
+
+# Hypotheses a Decision run starts from, written before any rating and fixed while rating
+STARTER_CRITERIA = 4
+
+# The policy header lines; a longer reply is not a header and falls back to the request
+MAX_DOMAIN_CHARS = 80
+MAX_OBJECTIVE_CHARS = 200
+
+# The policy appends its own clause about the person's preferences, so a reply that already ends
+# with one is trimmed; "according to" about anything else is part of the objective
+PREFERENCE_CLAUSE = re.compile(
+    r"[\s,]*\baccording to (?:the )?(?:user'?s?|person'?s?|their|your)\b.*$", re.I | re.S
 )
 
 # The aspects a round's scenarios take turns exploring, and the decisions they are asked to reach
@@ -54,6 +68,22 @@ DECISION_KINDS: tuple[str, ...] = (
     "to take no action",
     "to ask the human for input",
 )
+
+# A direct one-time task is asked now, so its cards stay inside the request: the choices are the
+# options the request and its named service offer, and the agent pauses or asks only when needed
+ONE_TIME_ASPECTS: tuple[str, ...] = (
+    "a concrete way to carry out the request with the information available",
+    "a trade-off between options the requested service offers, when visible",
+    "how an option fits a limit already stated, if there is one",
+    "what to do if one piece of information needed to finish is genuinely missing",
+)
+
+
+def rotation(context: DecisionContext | None, spot: int) -> tuple[str, str]:
+    """The aspect and the kind of decision a family explores, by scope; legacy runs as before."""
+    if context is not None and context["scope"] == "one_time":
+        return ONE_TIME_ASPECTS[spot % len(ONE_TIME_ASPECTS)], ""
+    return ASPECTS[spot % len(ASPECTS)], DECISION_KINDS[spot % len(DECISION_KINDS)]
 
 
 class DraftError(RuntimeError):
@@ -168,6 +198,7 @@ async def generate_scenarios(
     size: int,
     spot: int,
     round_: int,
+    context: DecisionContext | None = None,
 ) -> list[Scenario]:
     """
     Generates one family of nearby compact scenarios: a baseline and size - 1 one-change variants
@@ -184,19 +215,27 @@ async def generate_scenarios(
         size: Cards in the family, the baseline included; 1 asks for no variants.
         spot: Rotates which aspect and decision kind this family explores.
         round_: The round, which sets how rich the baseline's context may be.
+        context: The run's scope, enabled sources and facts the person provided. None is a legacy
+            run: ungrounded cards and the old rotation. Otherwise every generated fact and option
+            must cite an enabled source, and the person's facts are added by the server.
 
     Returns:
-        The validated cards, baseline first.
+        The validated cards, baseline first, with the person's facts first on each.
 
     Raises:
         LLMError: The server failed or the reply never parsed.
-        DraftError: The family broke the scenario contract and is discarded whole.
+        DraftError: The family broke the scenario or grounding contract and is discarded whole.
     """
+    aspect, decision_kind = rotation(context, spot)
     messages: list[Message] = [
         {
             "role": "system",
             "content": render(
-                "decision_generate_system", max_title=MAX_TITLE_WORDS, max_words=MAX_VISIBLE_WORDS
+                "decision_generate_system",
+                max_title=MAX_TITLE_WORDS,
+                max_words=MAX_VISIBLE_WORDS,
+                context=context,
+                user_source=USER_SOURCE,
             ),
         },
         {
@@ -210,22 +249,24 @@ async def generate_scenarios(
                 size=size,
                 variants=size - 1,
                 early=round_ <= EARLY_ROUNDS,
-                aspect=ASPECTS[spot % len(ASPECTS)],
-                decision_kind=DECISION_KINDS[spot % len(DECISION_KINDS)],
+                aspect=aspect,
+                decision_kind=decision_kind,
+                context=context,
+                user_source=USER_SOURCE,
             ),
         },
     ]
     parsed = await ask_json(
         chat,
         messages,
-        reply_schema(size),
+        reply_schema(size, context),
         "scenario",
         s,
         temperature=s.draft_temperature,
         max_tokens=s.draft_max_tokens,
     )
     try:
-        return parse_group(parsed, size)
+        return parse_group(parsed, size, context)
     except ScenarioError as error:
         raise DraftError(f"scenario reply rejected: {error}") from error
 
@@ -277,6 +318,98 @@ async def ask_json(
     raise LLMError(f"{role} reply was not a JSON object after {PARSE_RETRIES + 1} tries")
 
 
+def criteria_schema(limit: int) -> dict[str, object]:
+    """The JSON schema of a list of at most limit must or must_not criteria."""
+    item = {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "enum": ["must", "must_not"]},
+            "text": {"type": "string"},
+        },
+        "required": ["kind", "text"],
+        "additionalProperties": False,
+    }
+    return {"type": "array", "items": item, "maxItems": limit}
+
+
+def criteria_entries(parsed: dict[str, object], role: str) -> list[object]:
+    """
+    The criteria list of a reply; a server may ignore the schema, so its shape is checked
+
+    Raises:
+        LLMError: The reply has no criteria list, so the run stops for a retry.
+    """
+    entries = parsed.get("criteria")
+    if not isinstance(entries, list):
+        raise LLMError(f"{role} reply had no list of criteria")
+    return entries
+
+
+def policy_line(value: object, limit: int) -> str:
+    """One line of a policy header from a reply: whitespace collapsed, '' when too long."""
+    text = " ".join(str(value or "").split()).rstrip(" .;:,")
+    return text if len(text) <= limit else ""
+
+
+async def starter_criteria(
+    chat: Chat,
+    prompt: str,
+    s: LoopSettings,
+    context: DecisionContext | None = None,
+) -> tuple[str, str, list[tuple[Kind, str]]]:
+    """
+    Names a Decision run's domain and objective and writes its starter hypotheses
+
+    The hypotheses are written before any rating, so they only decide what the generated
+    situations test; none is a preference until the ratings confirm it
+
+    Args:
+        chat: The LLM client.
+        prompt: The task the person gave.
+        s: The criteria inference role's settings.
+        context: The run's scope, sources and provided facts, None for legacy runs.
+
+    Returns:
+        The domain and the objective, each '' when the reply gave none that fits on a line,
+        and up to STARTER_CRITERIA (kind, text) pairs.
+
+    Raises:
+        LLMError: The server failed or the reply never parsed.
+    """
+    head = render(
+        "decision_starter",
+        prompt=prompt,
+        limit=STARTER_CRITERIA,
+        context=context,
+        user_source=USER_SOURCE,
+    )
+    schema: dict[str, object] = {
+        "type": "object",
+        "properties": {
+            "domain": {"type": "string"},
+            "objective": {"type": "string"},
+            "criteria": criteria_schema(STARTER_CRITERIA),
+        },
+        "required": ["domain", "objective", "criteria"],
+        "additionalProperties": False,
+    }
+    parsed = await ask_json(chat, [{"role": "user", "content": head}], schema, "starter", s)
+    domain = policy_line(parsed.get("domain"), MAX_DOMAIN_CHARS)
+    objective = PREFERENCE_CLAUSE.sub("", str(parsed.get("objective") or ""))
+    objective = policy_line(objective, MAX_OBJECTIVE_CHARS)
+    found: list[tuple[Kind, str]] = []
+    for entry in criteria_entries(parsed, "starter"):
+        if not isinstance(entry, dict):
+            continue
+        kind, text = entry.get("kind"), " ".join(str(entry.get("text", "")).split())
+        if kind in ("must", "must_not") and text and not MENTIONS_SCENARIO.search(text):
+            found.append((kind, text))
+    # The starters are fixed for the whole run, so a reply without one is asked for again
+    if not found:
+        raise LLMError("starter reply held no usable criteria")
+    return domain, objective[:1].upper() + objective[1:], found[:STARTER_CRITERIA]
+
+
 async def propose(
     chat: Chat,
     prompt: str,
@@ -288,6 +421,7 @@ async def propose(
     level: str = "coarse",
     banned: list[Criterion] | None = None,
     mode: str = "design",
+    context: DecisionContext | None = None,
 ) -> list[tuple[Kind, str]]:
     """
     Proposes criteria that explain rejections the current criteria miss
@@ -303,6 +437,7 @@ async def propose(
         level: coarse asks what kind of design is wanted, fine asks which details.
         banned: Criteria a positive still in the evidence breaks, never to be proposed again.
         mode: design, or decision to propose from agreed and disagreed decisions.
+        context: A Decision run's scope, sources and provided facts, None for legacy runs.
 
     Returns:
         Up to num_new_criteria (kind, text) pairs, possibly none.
@@ -321,6 +456,8 @@ async def propose(
         current=current,
         retired=retired,
         level=level,
+        context=context,
+        user_source=USER_SOURCE,
     )
     parts: list[dict[str, object]] = [{"type": "text", "text": head}]
     for index, sample in enumerate(positives + rejected, start=1):
@@ -349,7 +486,7 @@ async def propose(
     }
     parsed = await ask_json(chat, [{"role": "user", "content": parts}], schema, "propose", s)
     found: list[tuple[Kind, str]] = []
-    for entry in parsed.get("criteria", []) or []:  # type: ignore[union-attr]
+    for entry in criteria_entries(parsed, "propose"):
         if not isinstance(entry, dict):
             continue
         kind, text = entry.get("kind"), str(entry.get("text", "")).strip()
@@ -366,10 +503,11 @@ def judge_messages(
     s: LoopSettings,
     fmt: str,
     mode: str = "design",
+    context: DecisionContext | None = None,
 ) -> list[Message]:
     """Build one judge request: the prompt, each sample under its id, then the property list."""
     suffix = "decision_" if mode == "decision" else ""
-    head = render(f"{suffix}judge_head", prompt=prompt)
+    head = render(f"{suffix}judge_head", prompt=prompt, context=context)
     parts: list[dict[str, object]] = [{"type": "text", "text": head}]
     for sample in samples:
         parts.append({"type": "text", "text": f"\n{sample.id}:"})
@@ -386,6 +524,7 @@ async def judge(
     s: LoopSettings,
     output_format: str,
     mode: str = "design",
+    context: DecisionContext | None = None,
 ) -> dict[str, dict[str, bool | None]]:
     """
     Asks whether each sample has each property, in one true/false call
@@ -400,6 +539,7 @@ async def judge(
         s: The model and sample view.
         output_format: svg or text, as recorded on the run.
         mode: design or decision, which picks the judge's wording.
+        context: A Decision run's scope, None for legacy runs.
 
     Returns:
         Criterion id to sample id to whether the property is present, None for a missed key.
@@ -419,7 +559,7 @@ async def judge(
         "required": [sample.id for sample in samples],
         "additionalProperties": False,
     }
-    messages = judge_messages(prompt, samples, criteria, s, output_format, mode)
+    messages = judge_messages(prompt, samples, criteria, s, output_format, mode, context)
     parsed = await ask_json(chat, messages, schema, "judge", s)
     cells: dict[str, dict[str, bool | None]] = {c.id: {} for c in criteria}
     for sample in samples:
@@ -483,7 +623,7 @@ async def note_criteria(
     }
     parsed = await ask_json(chat, [{"role": "user", "content": head}], schema, "note", s)
     found: list[tuple[Kind, str]] = []
-    for entry in parsed.get("criteria", []) or []:  # type: ignore[union-attr]
+    for entry in criteria_entries(parsed, "note"):
         if not isinstance(entry, dict):
             continue
         kind, text = entry.get("kind"), str(entry.get("text", "")).strip()

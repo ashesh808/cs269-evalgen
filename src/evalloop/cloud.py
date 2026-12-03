@@ -84,7 +84,7 @@ class HostedController(Controller):
     def busy(self) -> bool:
         return self.job is not None
 
-    def _spawn(self, phase: Literal["drafting", "updating"]) -> None:
+    def _spawn(self, phase: Literal["drafting", "updating", "finishing"]) -> None:
         run = self._require()
         run.phase = phase
         run.resume_phase = None
@@ -200,6 +200,7 @@ def create_cloud_app() -> FastAPI:
             return response
 
         set_headers(dict(request.headers))
+        record: dict[str, Any] = {}
         try:
             record, etag = ({}, None) if existing is None else await read_session(session)
             if path == "/api/state" and await _reconcile(session, record):
@@ -223,7 +224,9 @@ def create_cloud_app() -> FastAPI:
                     else:
                         await update_job(session, job_id, workflow_id=workflow.run_id)
         except SessionConflict:
-            if path == "/api/end":
+            # Ending a Design run may have spent model calls on its note, so it is not retried
+            # blindly; finishing a Decision run only reserves background work, so it is
+            if path == "/api/end" and record.get("mode", "design") == "design":
                 response = JSONResponse({"detail": "The run changed. Try ending it again"}, 409)
             else:
                 response = JSONResponse({"detail": "The session just changed", "retry": True}, 409)

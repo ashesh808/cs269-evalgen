@@ -1,8 +1,9 @@
 # Decision Loop algorithm
 
 Decision Loop learns a policy for a task from ratings on hypothetical decisions. A sample describes
-a situation and one proposed action. The user rates the action in that situation. Each round uses
-the ratings to revise a single set of decision criteria, then generates further cases to test them.
+a situation and one proposed action. At the start of a run, the inference model names the domain,
+writes an objective, and generates up to four starter criteria from the task. The same starter
+criteria guide scenario generation throughout grading.
 
 ## Model
 
@@ -17,9 +18,6 @@ follows(sample, criterion):
     if present is unknown: return unknown
     if criterion.kind == "must": return present
     return not present
-
-predicted_acceptance(sample, criteria):
-    return no criterion has follows(sample, criterion) == false
 ```
 
 A missing judgment contributes neither a violation nor support for a criterion. The inference
@@ -28,10 +26,9 @@ using the evaluation model's judgments and the rules below.
 
 ## Evidence
 
-Both kinds of Yes are positive evidence, and both kinds of No are negative evidence. An agreement
-and a disagreement stay in the same evidence window. Pinned ratings remain in evidence when the
-window moves. The setting is called `coarse_window` in the code and **Evidence window** in Decision
-Loop. A setting of five includes the current round and the previous five rounds.
+Both kinds of Yes are positive evidence, and both kinds of No are negative evidence. The final
+policy uses the latest rating on each graded decision from the whole run, including any ratings
+from the current batch. Users can revise earlier ratings in the table.
 
 | Rating | How it counts |
 | --- | --- |
@@ -41,95 +38,59 @@ Loop. A setting of five includes the current round and the previous five rounds.
 | Hard No | Negative. It is prioritized in the examples sent to the models and counts once toward support. |
 
 ```text
-evidence(round):
-    window = scored samples where pinned or sample.round >= round - coarse_window
-    return (Yes and Hard Yes samples, No and Hard No samples), newest first
-
 compatible_with_acceptances(criterion, positives):
     breaks = positives where follows(sample, criterion) == false
     return breaks contains no Hard Yes or pinned Yes
        and count(breaks) <= tolerance * count(positives)
-
-unexplained(criteria, negatives):
-    return negatives where predicted_acceptance(sample, criteria) is true
 ```
 
-## One round
+## Generate and rate each batch
 
-### 1. Generate the cards
-
-The scenario model receives the task, active criteria, and up to six examples from each side of the
-evidence window. Pinned or strong ratings take priority within those examples. It returns families
-of up to four cards. Each family consists of a baseline and patches that change one value at a time
-relative to that baseline. For example, one card can change the delivery price while keeping the
-options and proposed order fixed.
+The scenario model receives the task, the starter criteria, and up to six earlier examples from
+each side of the ratings. Pinned or strong ratings take priority within those examples. It returns
+families of up to four cards. Each family consists of a baseline and patches that change one value
+at a time relative to that baseline. For example, one card can change the delivery price while
+keeping the options and proposed order fixed.
 
 The controller validates the whole family, including a 10-word title limit, an 80-word visible
 scenario limit, matching metrics for comparable options, and distinct patches. Invalid families
-can be retried. Cards that violate active criteria remain available for rating so the user can
-confirm or challenge those criteria. The first two rounds prompt for a simple trade-off. Later
-rounds can test how several pieces of context interact.
+can be retried. Cards that violate starter criteria remain available for rating so the user can
+confirm or challenge those criteria. The first two batches prompt for a simple trade-off. Later
+batches can test how several pieces of context interact.
 
-### 2. Collect ratings and update the criteria
+**Decisions per batch** sets the target batch size. Rating every decision in a completed batch
+automatically starts the next one. Users can rate validated cards as they arrive and select
+**I'm done** at any time.
 
-The update starts after the user rates all visible cards in the round and submits them.
+## Finish and export the policy
 
-```text
-update(round):
-    positives, negatives = evidence(round)
-    fill missing judgments for active criteria on positives and negatives
+**I'm done** stops scenario generation and starts policy inference. The inference model sees
+selected examples from the graded decisions. Its proposals and the starter criteria become
+candidates. The evaluation model checks candidates against the full set of rated decisions.
+Candidates that pass the agreement check must also explain enough disagreements to enter the
+policy. Every candidate sees the same evidence.
 
-    remove learned criteria incompatible with the current positives
-    targets = unexplained(active_criteria, negatives)
+**Minimum agreements** (`min_positives`) sets how many positive ratings are needed for inference.
+**Minimum disagreements** (`coarse_support`) sets how many negative ratings each candidate must
+explain. The defaults are one agreement and two disagreements. When ratings support no criteria,
+the policy explains why. Pending candidates and judgments are saved as inference proceeds, so
+retrying a failed finish can reuse them.
 
-    if count(positives) >= min_positives and targets is not empty:
-        candidates = pending candidates, if resuming
-        if no pending candidates and count(targets) >= coarse_support:
-            candidates = propose from bounded examples of positives and targets
-            discard duplicates of active, pending, or currently banned criteria
-        for criterion in candidates:
-            judge positives in newest-first chunks
-            drop the criterion if the acceptance check fails at any chunk
-            if it survives:
-                judge the original targets
-                admit it if it breaks at least coarse_support targets, otherwise drop it
-
-    update criterion history and recompute unexplained negatives
-    quiet = no original targets and no criterion added or removed this round
-    stable = stable + 1 if quiet else 0
-```
-
-`coarse_support` is **Minimum disagreements** in the Decision Loop settings. Every surviving
-candidate is scored against the same targets from before admission, so admitting one does not
-reduce the measured support of another. With defaults, a new criterion needs at least one
-agreement in evidence and must explain at least two disagreements. The set can stay empty when
-ratings are one-sided, evidence is sparse, or candidates fail the checks.
-
-A removed or dropped criterion contradicted by positive evidence is barred from being proposed
-again while the cached judgments still contradict it under the current window and tolerance.
-Candidates are saved as pending so a resumed update can finish judging them. Judgments are cached
-by sample and criterion.
-
-## Ending a run
-
-The run converges when there is at least one active criterion and the configured number of quiet
-rounds has passed. Otherwise it can end at the round limit or when the user finishes manually. The
-manual finish keeps the criteria already learned and saves any closing note separately. The policy
-export contains active criteria and the reason the run ended. It records preferences for the task.
-External actions require their own authorization.
+The completed policy includes the domain, objective, Must and Must not criteria, session status,
+and scope. The policy preview, text download, and ZIP export use the same policy text. External
+actions require their own authorization.
 
 ## Task setup
 
-In builds with **Task setup**, the run fixes a one-time or recurring scope, the fields available
-from each simulated source, and facts supplied by the user. The generator separates scope from
-input access. A one-time request explores how to carry out the given task. A recurring responsibility
-also explores whether to act on each occasion. Code validates source and field labels and keeps
-user-supplied facts fixed across variants. The prompts guide the model to base actions on those
-inputs and treat unavailable information as unknown. The same evidence and update rules apply.
+**Task setup** fixes a one-time or recurring scope, the fields available from each simulated
+source, and facts supplied by the user. A one-time request explores how to carry out the given
+task. A recurring responsibility also explores whether to act on each occasion. Code validates
+source and field labels and keeps user-supplied facts fixed across variants. The prompts guide the
+model to base actions on those inputs and treat unavailable information as unknown.
 
 ## Implementation
 
 - [Scenario validation and controlled variations](../src/evalloop/scenario.py)
 - [Generation, inference, and evaluation calls](../src/evalloop/steps.py)
 - [Evidence selection](../src/evalloop/state.py) and [criterion checks](../src/evalloop/logic.py)
-- [Round updates and stopping](../src/evalloop/loop.py) and [policy export](../src/evalloop/export.py)
+- [Batch progression and finishing](../src/evalloop/loop.py) and [policy export](../src/evalloop/export.py)

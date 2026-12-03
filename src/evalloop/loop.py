@@ -1,6 +1,9 @@
 """
 Drives a run round by round: draft, take verdicts, then remove, propose, judge and add criteria
 
+A Decision run instead keeps its starter criteria fixed, generates batch after batch as each is
+rated, and infers its criteria once, from every rating, when the person is done
+
 Background work runs as one asyncio task, so stop cancels it and run resumes the interrupted phase
 Judge verdicts are cached per cell as they arrive, so a resumed update only judges what is missing
 """
@@ -25,11 +28,18 @@ from evalloop.logic import (
     violations,
 )
 from evalloop.render import render_png
-from evalloop.scenario import GROUP_SIZE, situation_text
+from evalloop.scenario import (
+    GROUP_SIZE,
+    ScenarioError,
+    default_decision_context,
+    normalize_decision_context,
+    situation_text,
+)
 from evalloop.state import (
     BUSY,
     MODES,
     Criterion,
+    DecisionContext,
     Level,
     Mode,
     Run,
@@ -44,6 +54,7 @@ from evalloop.steps import (
     judge,
     note_criteria,
     propose,
+    starter_criteria,
 )
 
 # The proposer sees every accepted sample in the window, as one it misses invites a broken proposal
@@ -52,8 +63,15 @@ PROPOSE_REJECTED = 8
 
 LEVELS: tuple[Level, ...] = ("coarse", "fine")
 
-# A Decision Loop has no fine level, its criteria are all kept at the coarse one
-DECISION_LEVELS: tuple[Level, ...] = ("coarse",)
+# The phases that run as background work
+Work = Literal["drafting", "updating", "finishing"]
+
+# Why a finished Decision run's policy lists no criteria, by what the ratings lacked
+NOTHING_RATED = "no decisions were rated"
+NO_DISAGREEMENT = "no rated decision was disagreed with"
+NO_AGREEMENT = "no rated decision was agreed with"
+TOO_FEW_AGREED = "fewer than {} rated decisions were agreed with"
+NONE_SUPPORTED = "no candidate criterion was consistent with the ratings"
 
 # Prior agreed and disagreed decisions shown to the scenario generator, each side
 DECISION_SHOWN = 6
@@ -235,23 +253,44 @@ class Controller:
 
     # ---------- Actions ----------
 
-    def start(self, prompt: str) -> None:
+    def start(self, prompt: str, decision_context: DecisionContext | None = None) -> None:
         """
         Starts a new run on the prompt, replacing any idle run
 
+        Args:
+            prompt: The task or domain, always visible to the person.
+            decision_context: A Decision Loop's scope, sources and provided facts, validated here
+                before anything changes; None gives the default one-time context. It is fixed for
+                the run's lifetime. Design runs take none.
+
         Raises:
-            LoopError: The prompt is empty or work is in flight.
+            LoopError: Empty prompt, work in flight, or a task context for Design Loop.
+            ScenarioError: The context is invalid.
         """
         if not prompt.strip():
             raise LoopError("Write a prompt first")
         if self.busy:
             raise LoopError("Stop the current work first")
+        context: DecisionContext | None = None
+        if self.mode == "decision":
+            context = (
+                default_decision_context()
+                if decision_context is None
+                else normalize_decision_context(decision_context)
+            )
+        elif decision_context is not None:
+            raise LoopError("A task context only applies to a Decision Loop")
         if self.calls is not None:
             self.calls.clear()
         self.past = []
         # Decisions are text; the run's format is fixed so a later setting cannot change its samples
         output_format = "text" if self.mode == "decision" else self.settings.output_format
-        run = Run(prompt=prompt.strip(), output_format=output_format, mode=self.mode)
+        run = Run(
+            prompt=prompt.strip(),
+            output_format=output_format,
+            mode=self.mode,
+            decision_context=context,
+        )
         self.run = run
         run.log("start", prompt=run.prompt, settings=self._snapshot())
         self._spawn("drafting")
@@ -266,6 +305,15 @@ class Controller:
         run = self._require()
         if self.busy:
             raise LoopError("Already running")
+        if run.mode == "decision" and run.phase in ("stopped", "error"):
+            # A Decision run never updates criteria between batches, so an update saved by an
+            # older version continues with the next batch instead
+            if run.resume_phase == "finishing":
+                self._spawn("finishing")
+                return
+            if run.resume_phase == "updating":
+                self._advance(run)
+                return
         if run.phase in ("stopped", "error") and run.resume_phase == "updating":
             self._spawn("updating")
         elif run.phase in ("stopped", "error") and run.resume_phase == "drafting":
@@ -277,6 +325,9 @@ class Controller:
         elif run.phase == "stopped":
             run.phase = run.resume_phase or "grading"
             run.resume_phase = None
+            if self._batch_rated(run):
+                self._advance(run)
+                return
             self.save()
         elif run.phase == "ended":
             raise LoopError("This run has ended; restart, or change the prompt, to begin again")
@@ -311,6 +362,8 @@ class Controller:
 
         This round's samples take verdicts while drafting or grading; an earlier sample still in
         the coarse window, or pinned, can be changed at any time outside an update
+        In a Decision run every earlier rating counts and can be changed until the run finishes,
+        and rating the last card of a batch starts generating the next batch
 
         Args:
             sample_id: The sample.
@@ -331,7 +384,25 @@ class Controller:
         sample.verdict = verdict
         sample.hard = hard and verdict is not None
         sample.graded_at = None if verdict is None else time.time()
+        if self._batch_rated(run):
+            self._advance(run)
+            return
         self.save()
+
+    def _batch_rated(self, run: Run) -> bool:
+        """Whether an idle Decision run's current batch is shown in full and every card is rated."""
+        if run.mode != "decision" or run.phase != "grading" or self.busy:
+            return False
+        shown = [s for s in run.round_samples() if s.ready]
+        return bool(shown) and all(s.verdict is not None for s in shown)
+
+    def _advance(self, run: Run) -> None:
+        """Start generating a Decision run's next batch; its criteria stay as they are."""
+        shown = [s for s in run.round_samples() if s.ready]
+        run.log("graded", accepted=sum(1 for s in shown if s.verdict), total=len(shown))
+        run.round += 1
+        run.log("round", settings=self._snapshot())
+        self._spawn("drafting")
 
     def pin(self, sample_id: str, pinned: bool) -> None:
         """
@@ -343,7 +414,7 @@ class Controller:
         """
         run = self._require()
         sample = run.sample(sample_id)
-        if not sample.ready or run.phase in ("updating", "ended"):
+        if not sample.ready or run.phase == "updating" or self._closed(run):
             raise LoopError("Only shown samples of a live run, outside an update, can be pinned")
         if pinned and sample.verdict is None:
             raise LoopError("Grade the sample before pinning it")
@@ -365,23 +436,46 @@ class Controller:
             raise LoopError("Only shown samples can be graded")
         if run.phase == "updating":
             raise LoopError("Wait for the update to finish")
-        if run.phase == "ended":
+        if self._closed(run):
             raise LoopError("This run has ended")
         if sample.round == run.round and run.phase not in ("drafting", "grading"):
             raise LoopError("This round's verdicts are closed")
+        if run.mode == "decision":
+            return sample
         oldest = run.round - self.settings.coarse_window
         if sample.round != run.round and sample.round < oldest and not sample.pinned:
             raise LoopError("That sample is outside the window, so its verdict no longer counts")
         return sample
 
-    def submit(self) -> None:
+    @staticmethod
+    def _closed(run: Run) -> bool:
+        """Whether a run takes no more ratings: it ended, or a Decision run is finishing."""
+        finishing = run.mode == "decision" and bool(run.ending)
+        return run.phase in ("finishing", "ended") or finishing
+
+    def submit(self, round_: int | None = None) -> None:
         """
-        Closes grading and starts the criteria update
+        Closes grading and starts the criteria update, or a Decision run's next batch
+
+        A Decision run normally advances as its last card is rated; submitting covers a batch
+        whose cards were all rated before generation finished. A submit for a batch that has
+        already advanced, while the next batch is generating, or once the person is done,
+        changes nothing
+
+        Args:
+            round_: The batch the caller saw fully rated, None for the current one.
 
         Raises:
             LoopError: Not grading, or a drafted sample of this round has no verdict.
         """
         run = self._require()
+        if run.mode == "decision":
+            stale = round_ is not None and round_ < run.round
+            if stale or run.phase == "drafting" or self._closed(run):
+                return
+            if self._batch_rated(run):
+                self._advance(run)
+                return
         if run.phase != "grading" or self.busy:
             raise LoopError("Nothing to submit yet")
         drafted = [s for s in run.round_samples() if s.ready]
@@ -410,6 +504,8 @@ class Controller:
         converged keeps the run as the result, with the note turned into fine criteria for the
         nitpicks left; diverged archives it and starts the next run on the same prompt, seeded
         with the note turned into coarse criteria
+        A Decision run is only ever completed: this is its I'm done, which stops the loop and
+        infers the policy from the ratings so far; see _finish_decision
 
         Args:
             outcome: converged or diverged.
@@ -423,22 +519,12 @@ class Controller:
         if outcome not in ("converged", "diverged"):
             raise ValueError("outcome must be converged or diverged")
         run = self._require()
-        if run.phase == "ended":
-            raise LoopError("This run has already ended")
         note = note.strip()
         if run.mode == "decision":
-            # Completing by hand keeps the criteria as they are: the note is metadata only, as a
-            # request to turn it into preferences would invent ones no rating supports
-            if outcome != "converged":
-                raise ValueError("a Decision Loop can only be completed, not restarted")
-            await self.stop()
-            run.phase = "ended"
-            run.resume_phase = None
-            run.progress = {}
-            run.ending = {"outcome": outcome, "note": note, "round": run.round, "time": time.time()}
-            run.log("ended", outcome=outcome, note=note, criteria=[])
-            self.save()
+            await self._finish_decision(run, outcome, note)
             return
+        if run.phase == "ended":
+            raise LoopError("This run has already ended")
         proposals = []
         if note:
             proposals = await note_criteria(
@@ -497,6 +583,34 @@ class Controller:
         self.run = fresh
         self._spawn("drafting")
 
+    async def _finish_decision(self, run: Run, outcome: str, note: str) -> None:
+        """
+        Stops a Decision run's loop and infers its policy from the ratings given so far
+
+        Generation in flight is cancelled, whatever it had not shown is discarded, and the
+        policy is inferred in the background. Asking again while that runs, or after it is
+        done, changes nothing; after a stop or failure it resumes the inference
+
+        Raises:
+            ValueError: The outcome is not converged; a Decision run is completed, not restarted.
+        """
+        if outcome != "converged":
+            raise ValueError("a Decision Loop can only be completed, not restarted")
+        if run.phase == "ended" or (self.busy and run.phase == "finishing"):
+            return
+        await self.stop()
+        if self.run is not run:
+            raise LoopError("The run changed while finishing it")
+        # A concurrent request may have finished, or started finishing, while this one waited
+        if run.phase == "ended" or (self.busy and run.phase == "finishing"):
+            return
+        if not run.ending:
+            # The note is metadata only: turning it into preferences would invent ones no
+            # rating supports
+            run.ending = {"outcome": outcome, "note": note, "round": run.round, "time": time.time()}
+            run.log("finish", note=note)
+        self._spawn("finishing")
+
     # ---------- Background phases ----------
 
     def _require(self) -> Run:
@@ -517,10 +631,10 @@ class Controller:
             run.progress = {}
             self.save()
 
-    def _spawn(self, phase: Literal["drafting", "updating"]) -> None:
+    def _spawn(self, phase: Work) -> None:
         """Run one background phase, turning cancellation and failures into run state."""
         run = self._require()
-        work = self._draft if phase == "drafting" else self._update
+        work = {"drafting": self._draft, "updating": self._update, "finishing": self._finish}[phase]
 
         async def wrapper() -> None:
             try:
@@ -668,13 +782,25 @@ class Controller:
         # What was shown stays; a failed or interrupted request is asked for again
         run.samples = [s for s in run.samples if not (s.round == run.round and not s.ready)]
         shown = [s for s in run.round_samples() if s.ready]
+        # A saved context is checked again, so a hand-edited file fails here and not mid-family
+        try:
+            context = (
+                None
+                if run.decision_context is None
+                else normalize_decision_context(run.decision_context)
+            )
+        except ScenarioError as error:
+            raise LoopError(f"The saved task context is invalid: {error}") from error
+        # A fresh run first writes its fixed starter criteria; a run saved before they existed
+        # keeps the criteria it has
+        seeded = any(event["kind"] == "seeded" for event in run.events)
+        if not seeded and not run.samples and not run.criteria:
+            await self._seed(run, context)
         self._progress("Generating decisions", len(shown), settings.num_samples)
         await self._checkpoint()
 
-        positives, negatives = run.evidence(
-            "coarse", settings.coarse_window, settings.fine_window, settings.yes_window
-        )
-        # Prioritize pinned and strong verdicts within the prompt budget
+        # Every rating counts; pinned and strong verdicts lead within the prompt budget
+        positives, negatives = run.judgments()
         agreed = sorted(positives, key=lambda s: not (s.pinned or s.strong))[:DECISION_SHOWN]
         disagreed = sorted(negatives, key=lambda s: not (s.pinned or s.hard))[:DECISION_SHOWN]
         criteria = run.active()
@@ -694,6 +820,7 @@ class Controller:
                     len(group),
                     spot,
                     run.round,
+                    context,
                 )
             except (LLMError, DraftError) as error:
                 # The family is discarded whole; one error record stays, the rest are unreserved
@@ -737,6 +864,41 @@ class Controller:
         run.progress = {}
         await self._checkpoint()
 
+    async def _seed(self, run: Run, context: DecisionContext | None) -> None:
+        """
+        Writes a fresh Decision run's policy header and its starter criteria, once
+
+        The starters stay fixed while the person rates: they only steer which situations are
+        generated, and enter the policy only if the ratings confirm them at the finish
+
+        Raises:
+            LLMError: The request failed; the run stops for a retry with nothing written.
+        """
+        self._progress("Preparing starter criteria", 0, 1)
+        await self._checkpoint()
+        settings = self.run_settings.for_decision_role("inference")
+        domain, objective, proposals = await starter_criteria(
+            self.chat, run.prompt, settings, context
+        )
+        if run.samples or run.criteria:
+            raise LoopError("The run changed while preparing its starter criteria")
+        run.domain, run.objective = domain, objective
+        for kind, text in proposals:
+            if is_duplicate(kind, text, run.criteria):
+                continue
+            run.criteria.append(
+                Criterion(
+                    id=run.new_criterion_id(),
+                    kind=kind,
+                    text=text,
+                    proposed_round=run.round,
+                    source="starter",
+                    added_round=run.round,
+                )
+            )
+        labels = [c.label for c in run.criteria]
+        run.log("seeded", domain=domain, objective=objective, criteria=labels)
+
     async def _renders(self, samples: list[Sample]) -> None:
         """Render any SVG sample still missing a PNG; one that fails is shown as source."""
         run = self._require()
@@ -779,7 +941,14 @@ class Controller:
             nonlocal done
             needed = [c for c in criteria if any(c in missing(s) for s in chunk)]
             cells = await judge(
-                self.chat, run.prompt, chunk, needed, settings, run.output_format, run.mode
+                self.chat,
+                run.prompt,
+                chunk,
+                needed,
+                settings,
+                run.output_format,
+                run.mode,
+                run.decision_context,
             )
             for criterion_id, column in cells.items():
                 run.cells.setdefault(criterion_id, {}).update(column)
@@ -799,11 +968,17 @@ class Controller:
         criteria that explain the rejections the level's criteria still miss
         """
         run = self._require()
+        if run.mode == "decision":
+            # Only a job saved by an older version gets here: a Decision run keeps its criteria
+            # fixed between batches, so it goes on to the next one
+            run.round += 1
+            run.log("round", settings=self._snapshot())
+            await self._draft()
+            return
         settings = self.run_settings
         run.phase = "updating"
         run.resume_phase = None
-        decision = run.mode == "decision"
-        levels = DECISION_LEVELS if decision else LEVELS
+        levels = LEVELS
         evidence = {
             level: run.evidence(
                 level, settings.coarse_window, settings.fine_window, settings.yes_window
@@ -845,22 +1020,13 @@ class Controller:
         run.unexplained = [
             s.id for s in unexplained(run.cells, run.active("coarse"), evidence["coarse"][1])
         ]
-        run.nitpicks = (
-            []
-            if decision
-            else [s.id for s in unexplained(run.cells, run.active(), evidence["fine"][1])]
-        )
+        run.nitpicks = [s.id for s in unexplained(run.cells, run.active(), evidence["fine"][1])]
         quiet = not targets["coarse"] and not changed["coarse"]
         run.stable = run.stable + 1 if quiet else 0
-        if decision:
-            run.stable_fine = run.stable
-        else:
-            run.stable_fine = run.stable_fine + 1 if not changed["fine"] else 0
+        run.stable_fine = run.stable_fine + 1 if not changed["fine"] else 0
         run.progress = {}
 
-        # No criterion yet means the ratings taught nothing, which is no convergence at all
-        learned = bool(run.active()) or not decision
-        if learned and min(run.stable, run.stable_fine) >= settings.stable_rounds:
+        if min(run.stable, run.stable_fine) >= settings.stable_rounds:
             run.phase = "converged"
             run.log("converged", stable=run.stable, stable_fine=run.stable_fine)
             await self._checkpoint()
@@ -944,6 +1110,7 @@ class Controller:
                 level,
                 banned,
                 run.mode,
+                run.decision_context,
             )
             for kind, text in proposals:
                 live = [c for c in run.criteria if c.status in ("active", "pending")]
@@ -999,3 +1166,111 @@ class Controller:
                 "dropped", criterion=criterion.id, text=criterion.label, reason=criterion.reason
             )
         return added
+
+    async def _finish(self) -> None:
+        """
+        Infers a Decision run's policy from every rating given so far, then ends the run
+
+        Every rated decision counts, from earlier batches and the rated part of the current one;
+        unrated ones do not. The candidates are the starter hypotheses, any criteria an older
+        version learned, and new proposals from the ratings. A candidate enters the policy only
+        when no agreed decision rules it out and it explains at least the support of
+        disagreements, so sparse ratings give an empty policy with its reason, never a guess
+        Candidates are stored as pending before they are judged, so a resumed finish judges them
+        instead of asking for new ones
+        """
+        run = self._require()
+        run.phase = "finishing"
+        run.resume_phase = None
+        # Cards reserved for a batch that never arrived were never shown, so they are dropped
+        run.samples = [s for s in run.samples if s.ready or s.error]
+        positives, negatives = run.judgments()
+        reason = ""
+        if not any(c.status == "pending" for c in run.criteria):
+            reason = self._sparse(positives, negatives)
+            if reason:
+                for criterion in run.active():
+                    criterion.status = "dropped"
+                    criterion.reason = f"not confirmed: {reason}"
+                    run.log("dropped", criterion=criterion.id, text=criterion.label, reason=reason)
+            else:
+                await self._propose_final(run, positives, negatives)
+        candidates = [c for c in run.criteria if c.status == "pending"]
+        if candidates:
+            await self._admit(run, "coarse", positives, negatives)
+        for criterion in candidates:
+            if criterion.status == "active":
+                criterion.history.append(
+                    {
+                        "round": run.round,
+                        "violations": violations(run.cells, criterion, positives),
+                        "positives": len(positives),
+                        "explains": len(explains(run.cells, criterion, negatives)),
+                        "negatives": len(negatives),
+                    }
+                )
+        if not run.active() and not reason:
+            reason = NONE_SUPPORTED
+        run.ending.update(
+            rated=len(positives) + len(negatives), agreed=len(positives), reason=reason
+        )
+        run.phase = "ended"
+        run.progress = {}
+        run.log("ended", outcome="converged", criteria=[c.label for c in run.active()])
+        await self._checkpoint()
+
+    def _sparse(self, positives: list[Sample], negatives: list[Sample]) -> str:
+        """Why the ratings cannot support any criterion, or '' when they might."""
+        least = self.settings.min_positives
+        if not positives and not negatives:
+            return NOTHING_RATED
+        if not negatives:
+            return NO_DISAGREEMENT
+        if len(positives) < least:
+            return NO_AGREEMENT if least == 1 else TOO_FEW_AGREED.format(least)
+        return ""
+
+    async def _propose_final(
+        self, run: Run, positives: list[Sample], negatives: list[Sample]
+    ) -> None:
+        """Asks for criteria from every rating, then makes them and the live ones candidates."""
+        settings = self.settings
+        self._progress("Inferring decision criteria", 0, 1)
+        await self._checkpoint()
+        # Strong verdicts go first, so the limits never cut one
+        shown_pos = sorted(positives, key=lambda s: not s.strong)[:PROPOSE_POSITIVES]
+        limit = max(PROPOSE_REJECTED, settings.coarse_support)
+        shown_neg = sorted(negatives, key=lambda s: not (s.pinned or s.hard))[:limit]
+        proposals = await propose(
+            self.chat,
+            run.prompt,
+            shown_pos,
+            shown_neg,
+            run.criteria,
+            settings.for_decision_role("inference"),
+            run.output_format,
+            "coarse",
+            [],
+            run.mode,
+            run.decision_context,
+        )
+        # No await from here on, so a resumed finish sees every candidate or none
+        live = run.active()
+        made = []
+        for kind, text in proposals:
+            if is_duplicate(kind, text, live + made):
+                continue
+            made.append(
+                Criterion(
+                    id=run.new_criterion_id(),
+                    kind=kind,
+                    text=text,
+                    proposed_round=run.round,
+                    status="pending",
+                )
+            )
+        for criterion in live:
+            criterion.status = "pending"
+        run.criteria.extend(made)
+        run.log("proposed", level="coarse", criteria=[c.label for c in made])
+        await self._checkpoint()
