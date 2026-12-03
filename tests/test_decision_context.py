@@ -12,6 +12,7 @@ from evalloop.export import decision_policy
 from evalloop.loop import Controller
 from evalloop.scenario import default_decision_context
 from evalloop.state import DecisionContext, Run, from_dict
+from evalloop.steps import starter_criteria
 from tests.conftest import FakeChat, text_of
 
 REQUEST = "Get me lunch from DoorDash"
@@ -51,8 +52,17 @@ def family() -> dict[str, Any]:  # noqa: ANN401
     }
 
 
+STARTER = {
+    "domain": "Lunch Ordering.",
+    "objective": "Order lunch through DoorDash according to the user's wishes.",
+    "criteria": [{"kind": "must", "text": "Stays within the stated budget."}],
+}
+
+
 def gradeable_run(context: DecisionContext, response: dict[str, object]) -> tuple[Run, FakeChat]:
-    chat = FakeChat(lambda role, messages, schema: json.dumps(response))
+    chat = FakeChat(
+        lambda role, messages, schema: json.dumps(STARTER if role == "starter" else response)
+    )
     controller = Controller(chat, LoopSettings(num_samples=2), None)
     controller.switch_mode("decision")
 
@@ -95,7 +105,7 @@ def test_observations_trace_to_enabled_fields_and_user_facts_stay_fixed() -> Non
     assert before.decision == after.decision
     assert LISTINGS in before.text and "Provided by you" in before.text
     assert from_dict(run.to_dict()).to_dict() == run.to_dict()
-    prompt = text_of(chat.calls[0][1]).lower()
+    prompt = text_of(next(m for role, m in chat.calls if role == "scenario")).lower()
     assert "one-time" in prompt and "doordash" in prompt
     assert "baseline's proposed action should be" not in prompt
 
@@ -145,15 +155,48 @@ def test_no_sources_still_allows_a_decision_under_uncertainty() -> None:
     )
 
 
-def test_recurring_policy_exports_trigger_and_allowed_inputs() -> None:
+def test_starters_see_the_task_setup_and_name_the_policy_header() -> None:
     context = task_context("recurring")
     run, chat = gradeable_run(context, family())
     assert run.phase == "grading"
-    assert "recurring" in text_of(chat.calls[0][1]).lower()
+    starter = text_of(chat.calls[0][1])
+    assert chat.calls[0][0] == "starter"
+    assert "recurring responsibility" in starter
+    assert "DoorDash listings (Price, Delivery estimate)" in starter
+    assert "Budget: $20" in starter
+    # The header is one line each, without the clause the policy adds itself
+    assert (run.domain, run.objective) == ("Lunch Ordering", "Order lunch through DoorDash")
+    assert [(c.source, c.status) for c in run.criteria] == [("starter", "active")]
+
     run.phase = "ended"
     policy = decision_policy(run)
     assert policy is not None
-    assert "the schedule or trigger" in policy
-    assert "DoorDash listings (Price, Delivery estimate)" in policy
-    assert "Treat other information as unknown" in policy
-    assert "$20" not in policy
+    assert "Domain:\nLunch Ordering\n\nObjective:\nOrder lunch through DoorDash according to" in (
+        policy
+    )
+    assert "$20" not in policy and "DoorDash listings (" not in policy
+
+
+@pytest.mark.parametrize(
+    ("domain", "objective", "expected"),
+    [
+        ("  Lunch \n Ordering ", "order lunch.", ("Lunch Ordering", "Order lunch")),
+        ("x" * 81, "y" * 201, ("", "")),
+        ("", "Order lunch, according to their preferences", ("", "Order lunch")),
+        ("Files", "Sort files according to project", ("Files", "Sort files according to project")),
+    ],
+)
+def test_policy_header_replies_become_single_lines_or_fall_back(
+    domain: str, objective: str, expected: tuple[str, str]
+) -> None:
+    reply = {**STARTER, "domain": domain, "objective": objective}
+    chat = FakeChat(lambda role, messages, schema: json.dumps(reply))
+    found = asyncio.run(starter_criteria(chat, REQUEST, LoopSettings(), task_context()))
+    assert found[:2] == expected
+
+    run = Run(REQUEST, "text", mode="decision", phase="ended", domain=found[0])
+    run.objective = found[1]
+    policy = decision_policy(run)
+    assert policy is not None
+    assert f"Domain:\n{expected[0] or REQUEST}\n\n" in policy
+    assert f"Objective:\n{expected[1] or 'Handle this task'} according to the user's" in policy

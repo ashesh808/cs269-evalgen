@@ -63,12 +63,11 @@ def test_default_task_context_is_one_time_and_stays_private(services: hosted.Fak
         restored = first.post("/api/mode", json={"mode": "decision"})
         assert restored.is_success
         assert restored.json()["run"]["decision_context"] == CONTEXT
-        assert first.post("/api/end", json={"outcome": "converged"}).is_success
-        policy = first.get("/api/decision-policy")
-        assert policy.is_success
-        assert "one-time task" in policy.text
-        assert "DoorDash listings (Price, Delivery estimate)" in policy.text
-        assert "only if you have access" in policy.text
+        finishing = first.post("/api/end", json={"outcome": "converged"})
+        assert finishing.is_success and finishing.json()["run"]["phase"] == "finishing"
+        assert first.get("/api/decision-policy").status_code == 409
+        assert first.post("/api/stop").is_success
+        assert first.get("/api/state").json()["run"]["decision_context"] == CONTEXT
 
 
 @pytest.mark.parametrize(
@@ -213,8 +212,12 @@ def test_hosted_drafting_rejects_observations_without_enabled_sources(
         max_tokens: int,
         schema: dict[str, object] | None,
     ) -> cloud_worker.ModelResult:
-        assert role == "scenario"
         assert "Example guest office" in text_of(messages)
+        if role == "starter":
+            criteria = [{"kind": "must", "text": "Stays within the delivery area."}]
+            starter = {"domain": "Lunch Ordering", "objective": "Order lunch", "criteria": criteria}
+            return {"text": json.dumps(starter), "error": None, "records": []}
+        assert role == "scenario"
         assert "Fixture private pantry inventory" not in text_of(messages)
         family = {
             "baseline": next(replies),

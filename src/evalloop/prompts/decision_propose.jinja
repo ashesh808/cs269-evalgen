@@ -21,7 +21,7 @@ Every fact on a card is a hypothetical reading of the field of the source named 
 
 They rated each hypothetical decision below as STRONGLY DISAGREE, DISAGREE, AGREE or STRONGLY AGREE, without saying why.
 Both kinds of disagreement are negative evidence that they would not want the agent to decide this way; STRONGLY marks how firmly.
-The disagreed decisions shown are ones the current criteria fail to explain.
+The person has finished rating, and the decisions below are drawn from all of their ratings.
 Propose at most {{ limit }} new criteria. Each should explain at least {{ support }} of the disagreements shown.
 - A "must" criterion is a property every agreed decision has and the disagreements it explains lack.
 - A "must_not" criterion is a property the disagreements it explains have and no agreed decision has.
@@ -33,7 +33,7 @@ Propose at most {{ limit }} new criteria. Each should explain at least {{ suppor
 - Prefer a general property over a detail seen once, but never generalize past what the ratings show.
 {%- if current %}
 
-These criteria are already in use, so do not repeat or rephrase them:
+These hypotheses are already being tested against the ratings, so do not repeat or rephrase them:
 {% for criterion in current -%}
 - {{ criterion.label }}
 {% endfor -%}

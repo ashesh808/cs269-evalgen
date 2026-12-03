@@ -82,10 +82,11 @@ def criteria_csv(run: Run, settings: LoopSettings) -> str:
             "negatives",
         ]
     )
+    # A Decision run weighs every rating it was given, with no window
     evidence = {
-        level: run.evidence(
-            level, settings.coarse_window, settings.fine_window, settings.yes_window
-        )
+        level: run.judgments()
+        if run.mode == "decision"
+        else run.evidence(level, settings.coarse_window, settings.fine_window, settings.yes_window)
         for level in ("coarse", "fine")
     }
     for c in run.criteria:
@@ -99,51 +100,49 @@ def criteria_csv(run: Run, settings: LoopSettings) -> str:
     return out.getvalue()
 
 
+POLICY_OBJECTIVE = "{} according to the user's inferred decision preferences."
+POLICY_FALLBACK_OBJECTIVE = "Handle this task"
+POLICY_SCOPE = (
+    "These criteria express inferred user preferences within the explored decision domain. "
+    "They do not independently authorize external actions."
+)
+
+
 def decision_policy(run: Run) -> str | None:
-    """Return a self-contained policy from the completed decision run's active criteria."""
+    """
+    Writes a finished Decision run's policy, one line per entry, None before the run is finished
+
+    The criteria are those active when the run ended: for current runs, the ones the ratings
+    confirmed when the person pressed I'm done; never an unconfirmed starter hypothesis
+    A run an older version left converged, or at its round limit, keeps the policy it had until
+    it is resumed; current runs never converge
+    """
     if run.mode != "decision" or run.phase not in ("ended", "converged"):
         return None
-    if run.phase == "ended":
-        status = "Manually completed."
-    elif any(event["kind"] == "max_rounds" and event["round"] == run.round for event in run.events):
-        status = "Stopped at the maximum number of rounds."
-    else:
-        status = "Converged based on the submitted ratings."
     criteria = run.active()
+    domain = run.domain or " ".join(run.prompt.split())
+    objective = POLICY_OBJECTIVE.format(run.objective or POLICY_FALLBACK_OBJECTIVE)
     sections = [
         "DECISION POLICY",
-        f"Domain:\n{run.prompt.strip()}",
-        "Objective:\nApply the user's inferred decision preferences in this domain.",
+        f"Domain:\n{domain}",
+        f"Objective:\n{objective}",
+        "DECISION CRITERIA",
     ]
-    if context := run.decision_context:
-        task_scope = (
-            "Act only when the schedule or trigger in the delegated task applies."
-            if context["scope"] == "recurring"
-            else "Apply these preferences when the user gives this one-time task."
-        )
-        sections.append(f"Task scope:\n{task_scope}")
-        sources = "\n".join(
-            f"- {source['name']} ({', '.join(source['fields'])})" for source in context["sources"]
-        )
-        inputs = "Use the request and facts the user provides."
-        if sources:
-            inputs += f" Use these sources only if you have access to them:\n{sources}"
-        sections.append(f"Available inputs:\n{inputs}\nTreat other information as unknown.")
-    sections.append("DECISION CRITERIA")
     for kind, label in (("must", "Must"), ("must_not", "Must not")):
-        items = "\n".join(f"- {criterion.text}" for criterion in criteria if criterion.kind == kind)
-        if items:
-            sections.append(f"{label}:\n{items}")
-    if not criteria:
-        sections.append("The submitted ratings yielded no active criteria.")
-    sections.extend(
-        [
-            f"Session status:\n{status}",
-            "Scope:\nThese criteria express preferences in the explored decision domain. "
-            "External actions require separate authorization and must follow "
-            "applicable safety limits.",
-        ]
-    )
+        items = "\n".join(f"- {' '.join(c.text.split())}" for c in criteria if c.kind == kind)
+        sections.append(f"{label}:\n{items or 'None inferred.'}")
+    if run.phase == "ended":
+        outcome = "Completed"
+    elif any(e["kind"] == "max_rounds" and e["round"] == run.round for e in run.events):
+        outcome = "Stopped at the maximum number of rounds"
+    else:
+        outcome = "Converged"
+    if criteria:
+        status = f"{outcome} — criteria inferred from human judgments."
+    else:
+        reason = str(run.ending.get("reason") or "the ratings supported no criterion")
+        status = f"{outcome} — no criteria inferred: {reason}."
+    sections.extend([f"Session status:\n{status}", f"Scope:\n{POLICY_SCOPE}"])
     return "\n\n".join(sections) + "\n"
 
 
@@ -173,7 +172,7 @@ def build_zip(
         policy = decision_policy(run)
         description = README
         if policy is not None:
-            description += "decision-policy.txt  active learned preferences and completion status\n"
+            description += "decision-policy.txt  the policy inferred from the rated decisions\n"
             archive.writestr("decision-policy.txt", policy)
         archive.writestr("README.txt", description)
         archive.writestr("run.json", json.dumps(run.to_dict(renders=False), indent=2))

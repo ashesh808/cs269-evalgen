@@ -45,6 +45,7 @@ let gradeKey = null;
 let leaving = false;
 let pollTimer = null;
 const rendering = new Set();
+const gradesInFlight = new Set();
 const promptDrafts = new Map();
 const decisionMode = () => S.mode === 'decision';
 const TASK_SETUP_KEY = 'evalloop.task-setup';
@@ -78,26 +79,35 @@ async function api(path, body, method) {
 async function act(path, body, method) {
   if (modeChanging) return false;
   beginAction();
+  let refresh = false;
   try {
     apply(await api(path, body, method));
     return true;
   } catch (error) {
     toast(error.message, true);
-    if (error.modeChanged) poll();
+    refresh = error.modeChanged || decisionMode();
     return false;
   } finally {
     endAction();
+    // Read the server's state only once this action no longer counts as in flight
+    if (refresh) poll();
   }
 }
 
+// Counts local changes sent to the server, so a state read that overlapped one is not applied
+let mutations = 0;
+
 function beginAction() {
   pendingActions++;
+  mutations++;
   renderMode();
 }
 
 function endAction() {
   pendingActions--;
+  mutations++;
   renderMode();
+  if (!pendingActions) advanceRatedBatch();
 }
 
 function apply(state) {
@@ -124,16 +134,51 @@ function apply(state) {
   if (!changedRun && gradingRound === S.run?.round) keepDecisionSelected(selected);
   render();
   rasterizeMissing();
+  schedulePoll();
+  advanceRatedBatch();
+}
+
+function schedulePoll() {
   clearTimeout(pollTimer);
   const phase = S.run && S.run.phase;
-  if (S.busy || phase === 'drafting' || phase === 'updating') pollTimer = setTimeout(poll, 1400);
+  if (S.busy || ['drafting', 'updating', 'finishing'].includes(phase)) pollTimer = setTimeout(poll, 1400);
+}
+
+// Rating a batch's last card starts the next batch on the server. A batch whose cards were all
+// rated while it was still generating has no such rating, so it is advanced here, once
+let advanceRequested = null;
+let advanceRetry = null;
+async function advanceRatedBatch() {
+  const run = S.run;
+  if (!decisionMode() || !run || S.busy || run.phase !== 'grading' || pendingActions || finishRequested) return;
+  const drafted = currentDrafted();
+  if (!drafted.length || drafted.some((s) => s.verdict === null)) return;
+  const key = `${S.mode}:${run.created_at}:${run.round}`;
+  if (advanceRequested === key) return;
+  advanceRequested = key;
+  if (await act('/api/submit', { round: run.round })) return;
+  // A failed request is tried again after a pause, from fresh server state, if it still applies
+  clearTimeout(advanceRetry);
+  advanceRetry = setTimeout(() => {
+    if (advanceRequested !== key) return;
+    advanceRequested = null;
+    if (key === `${S.mode}:${S.run?.created_at}:${S.run?.round}` && !modeChanging) poll();
+  }, 3000);
 }
 
 async function poll() {
   const epoch = modeEpoch;
+  const seen = mutations;
   try {
     const state = await api('/api/state');
-    if (epoch === modeEpoch && !modeChanging) apply(state);
+    if (epoch !== modeEpoch || modeChanging) return;
+    // In Decision Loop a read that overlapped a rating, a batch advance or I'm done may predate
+    // it, and applying it would undo the new batch or finish and stop the polling they need
+    if (decisionMode() && (seen !== mutations || pendingActions)) {
+      if (!pendingActions) schedulePoll();
+      return;
+    }
+    apply(state);
   } catch (error) {
     if (epoch === modeEpoch && !modeChanging) pollTimer = setTimeout(poll, 2000);
   }
@@ -320,7 +365,7 @@ function renderBar() {
   const current = S.run;
   const samePrompt = current && current.prompt === promptText();
   $('run').title = changedSetup ? 'Run with the edited task setup' : samePrompt
-    ? (current.phase === 'converged' ? 'Run one more round' : 'Resume (Ctrl+Enter)')
+    ? (current.phase === 'converged' ? (decision ? 'Keep rating' : 'Run one more round') : 'Resume (Ctrl+Enter)')
     : 'Run (Ctrl+Enter)';
 }
 
@@ -445,10 +490,12 @@ function renderStatus() {
   if (!run) { el.innerHTML = ''; return; }
   const live = run.criteria.filter((c) => c.status === 'active');
   const fine = live.filter((c) => c.level === 'fine').length;
+  const rated = run.samples.filter((s) => s.usable).length;
   const summary = decisionMode()
-    ? `<span><b>${live.length}</b> active decision criteria</span>`
+    ? `<span><b>${rated}</b> ${rated === 1 ? 'decision' : 'decisions'} rated</span>`
     : `<span><b>${live.length - fine}</b> coarse, <b>${fine}</b> fine criteria</span>`;
-  const parts = [`<span>Run <b>#${run.number}</b>, round <b>${run.round}</b></span>`, summary];
+  const where = decisionMode() ? `batch <b>${run.round}</b>` : `round <b>${run.round}</b>`;
+  const parts = [`<span>Run <b>#${run.number}</b>, ${where}</span>`, summary];
   const p = run.progress || {};
   if (p.label) {
     const share = p.total ? (100 * p.done) / p.total : 0;
@@ -465,7 +512,7 @@ function renderStatus() {
       `<span title="Rounds each level has gone without a change">coarse <b>${Math.min(run.stable, r)}</b>/${r}, fine <b>${Math.min(run.stable_fine, r)}</b>/${r}</span>`,
     );
   }
-  if (run.phase === 'converged') {
+  if (run.phase === 'converged' && !decisionMode()) {
     const capped = run.events.some((e) => e.kind === 'max_rounds' && e.round === run.round);
     parts.push(`<span><b>${capped ? 'Round limit' : 'Converged'}</b></span>`);
   }
@@ -485,25 +532,16 @@ function keepDecisionSelected(sampleId) {
   if (selected !== -1) index = selected;
 }
 
-function decisionSource(source) {
-  if (!source) return '';
-  if (source === 'Provided by you') return '<small class="decision-source provided">Provided by you</small>';
-  return `<small class="decision-source">Simulated · ${esc(source)}</small>`;
-}
-
 function decisionFacts(facts) {
-  return facts.length ? `<dl class="decision-facts">${facts.map(({ label, value, source }) => `
-    <div><dt>${esc(label)}</dt><dd>${esc(value)}</dd>${decisionSource(source)}</div>
+  return facts.length ? `<dl class="decision-facts">${facts.map(({ label, value }) => `
+    <div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>
   `).join('')}</dl>` : '';
 }
 
 function decisionOptions(options) {
   if (!options.length) return '';
-  const first = options[0].source;
-  const shared = first && options.every(({ source }) => source === first) ? first : '';
-  return `<table class="decision-options">
-    <caption>Available options${decisionSource(shared)}</caption>
-    <thead><tr><td></td>${options.map((option) => `<th scope="col">${esc(option.label)}${shared ? '' : decisionSource(option.source)}</th>`).join('')}</tr></thead>
+  return `<table class="decision-options" aria-label="Options">
+    <thead><tr><td></td>${options.map((option) => `<th scope="col">${esc(option.label)}</th>`).join('')}</tr></thead>
     <tbody>${options[0].facts.map(({ label }, i) => `<tr>
       <th scope="row">${esc(label)}</th>
       ${options.map((option) => `<td>${esc(option.facts[i]?.value ?? '—')}</td>`).join('')}
@@ -559,7 +597,7 @@ function render() {
   if (run && !prompt.value && document.activeElement !== prompt) { prompt.value = run.prompt; prompt.grow(); renderBar(); }
   if (!run) { gradeKey = null; return renderIntro(); }
   if (!['drafting', 'grading'].includes(run.phase)) gradeKey = null;
-  const views = { ended: renderResult, drafting: currentDrafted().length ? renderGrade : renderDrafting, grading: renderGrade, updating: renderUpdating, converged: renderResult, stopped: renderStopped, error: renderStopped };
+  const views = { ended: renderResult, drafting: currentDrafted().length ? renderGrade : renderDrafting, grading: renderGrade, updating: renderUpdating, finishing: renderFinishing, converged: renderResult, stopped: renderStopped, error: renderStopped };
   (views[run.phase] || renderIntro)();
 }
 
@@ -570,8 +608,8 @@ function renderIntro() {
         <p>Give the agent a task, such as ordering lunch. Use Task setup to choose when it applies and what the agent can know.</p>
         <ol>
           <li>Review a hypothetical situation and the agent's proposed decision.</li>
-          <li>Rate how strongly you agree or disagree with each decision.</li>
-          <li>Review the criteria learned from your ratings. Later rounds explore trade-offs and exceptions.</li>
+          <li>Rate how strongly you agree or disagree with each decision. New decisions keep coming after each batch.</li>
+          <li>Press I'm done at any point to get a decision policy inferred from the decisions you rated.</li>
         </ol>
       </section>`;
     return;
@@ -588,9 +626,51 @@ function renderIntro() {
     </section>`;
 }
 
+// I'm done stops a Decision Loop at any point and infers its policy from the ratings so far
+function doneButton() {
+  return `<button type="button" class="btn ghost decision-done" id="im-done">I'm done</button>`;
+}
+
+let finishRequested = false;
+function wireDone() {
+  $('im-done')?.addEventListener('click', finishDecisions);
+}
+
+async function finishDecisions() {
+  if (finishRequested || modeChanging || !S.run || ['finishing', 'ended'].includes(S.run.phase)) return;
+  finishRequested = true;
+  const { created_at } = S.run;
+  const button = $('im-done');
+  if (button) button.disabled = true;
+  try {
+    // A rating still on its way must count, so it lands before the loop stops
+    const ratings = await Promise.allSettled([...gradesInFlight]);
+    if (ratings.some((result) => result.status === 'rejected')) {
+      // Its verdict shows on screen but never saved, so the person checks it before finishing
+      toast('A rating did not save. Check your ratings, then press I\'m done again.', true);
+      return;
+    }
+    if (!decisionMode() || modeChanging || S.run?.created_at !== created_at) return;
+    await act('/api/end', { outcome: 'converged', note: '' });
+  } finally {
+    finishRequested = false;
+    if ($('im-done')) $('im-done').disabled = false;
+  }
+}
+
 function renderDrafting() {
   if (decisionMode()) {
-    $('view').innerHTML = `<section class="screen box working"><div class="spinner"></div><span class="box-title">Generating hypothetical decisions</span></section>`;
+    const p = S.run.progress || {};
+    const rated = S.run.samples.some((s) => s.usable);
+    const title = p.label === 'Preparing starter criteria' ? 'Preparing the first decisions' : rated ? 'Generating new decisions' : 'Generating hypothetical decisions';
+    $('view').innerHTML = `
+      <section class="screen box working" aria-live="polite">
+        <div class="spinner"></div>
+        <span class="box-title">${title}</span>
+        <span class="muted small">${rated ? 'Your ratings so far are saved. Press I\'m done to stop here.' : 'The first batch is on its way.'}</span>
+        <div class="decision-policy-actions">${doneButton()}</div>
+      </section>`;
+    wireDone();
     return;
   }
   const tiles = currentDrafted().map((s) => sampleView(s));
@@ -624,7 +704,10 @@ function renderGrade() {
     const cls = s.verdict === true ? ' yes' : s.verdict === false ? ' no' : '';
     return `<button class="dot${cls}${s.hard ? ' hard' : ''}${i === index ? ' current' : ''}" data-i="${i}" aria-label="${decision ? 'Decision' : 'Draft'} ${i + 1}" ${i === index ? 'aria-current="true"' : ''}></button>`;
   }).join('') + '<span class="dot pending"></span>'.repeat(pending);
-  const waiting = pending && drafted.every((s) => s.verdict !== null) ? `<span class="muted small">${pending} still ${decision ? 'generating' : 'drafting'}</span>` : '';
+  const allRated = drafted.every((s) => s.verdict !== null);
+  const waiting = pending && allRated ? `<span class="muted small">${pending} still ${decision ? 'generating' : 'drafting'}</span>` : '';
+  const next = done ? '<span class="muted small" role="status">Batch rated. Starting the next one…</span>' : waiting;
+  const foot = decision ? `${next}${doneButton()}` : done ? `<button class="btn primary" id="submit">Update criteria <span class="kbd">&#9166;</span></button>` : waiting;
   const stamp = decision || sample.verdict === null ? '' : `<span class="stamp ${sample.verdict ? 'yes' : 'no'}${sample.hard ? ' hard' : ''}">${verdictLabel(sample)}</span>`;
   const pin = `<button class="pin-toggle${sample.pinned ? ' on' : ''}" id="pin" title="${sample.pinned ? 'Pinned: its verdict never expires. Click to unpin' : 'Pin: keep its verdict for the whole run'}" ${sample.verdict === null ? 'disabled' : ''}>${icon('pin')}</button>`;
   const now = verdictKey(sample);
@@ -632,13 +715,13 @@ function renderGrade() {
   const buttons = VERDICTS.map(verdictButton).join('');
   const side = `
     <button class="side-btn back" id="prev" title="Back to the previous ${decision ? 'scenario' : 'draft'} (Backspace)" aria-label="Back" ${index === 0 ? 'disabled' : ''}>${icon('back')}</button>
-    <button class="side-btn done" id="done" title="Done: end the run" aria-label="Done, end the run">${icon('flag')}</button>`;
+    ${decision ? '' : `<button class="side-btn done" id="done" title="Done: end the run" aria-label="Done, end the run">${icon('flag')}</button>`}`;
 
   $('view').innerHTML = `
     <section class="screen grade${decision ? ' decision-grade' : ''}">
       <div class="grade-top">
         <div class="grade-meta">${decision
-          ? `<span>Round <b>${run.round}</b> · Decision <b>${index + 1} of ${drafted.length + pending}</b></span>${scope ? `<span class="decision-scope">${esc(TASK_SCOPES[scope])}</span>` : ''}`
+          ? `<span>Batch <b>${run.round}</b> · Decision <b>${index + 1} of ${drafted.length + pending}</b></span>${scope ? `<span class="decision-scope">${esc(TASK_SCOPES[scope])}</span>` : ''}`
           : `<span>Round <b>${run.round}</b></span><span>${index + 1} / ${drafted.length}</span>`}</div>
         <div class="dots">${dots}</div>
       </div>
@@ -649,9 +732,7 @@ function renderGrade() {
       </div>
       ${decision ? '<p id="decision-grade-label" class="muted small">How much do you agree with this decision?</p>' : ''}
       <div class="grade-actions"><span></span><div class="choice six" ${decision ? 'role="group" aria-labelledby="decision-grade-label"' : ''}>${buttons}</div><div class="side">${side}</div></div>
-      <div class="grade-foot">
-        ${done ? `<button class="btn primary" id="submit">Update criteria <span class="kbd">&#9166;</span></button>` : waiting}
-      </div>
+      <div class="grade-foot${decision ? ' decision-foot' : ''}">${foot}</div>
     </section>`;
 
   $('view').querySelectorAll('[data-grade]').forEach((b) => b.addEventListener('click', () => {
@@ -661,8 +742,9 @@ function renderGrade() {
   $('pin').addEventListener('click', () => togglePin(sample));
   $('view').querySelectorAll('.dot').forEach((d) => d.addEventListener('click', () => jump(Number(d.dataset.i))));
   $('prev').addEventListener('click', () => jump(index - 1));
-  $('done').addEventListener('click', openEnd);
+  $('done')?.addEventListener('click', openEnd);
   $('submit')?.addEventListener('click', submit);
+  wireDone();
   swipe($('stage'));
   const newDisclosure = $('stage').querySelector('.decision-detail');
   if (newDisclosure && detailOpen) newDisclosure.open = true;
@@ -705,18 +787,30 @@ async function choose(accepted, hard = false) {
     render();
   });
   beginAction();
+  let failed = false;
+  const request = api('/api/grade', { sample_id: sample.id, verdict: accepted, hard });
+  gradesInFlight.add(request);
   try {
-    const state = await api('/api/grade', { sample_id: sample.id, verdict: accepted, hard });
+    const state = await request;
     if (S.run?.created_at !== created_at || S.run.round !== round) return;
+    // The last rating of a Decision batch starts the next one, which apply() follows
+    if (state.run?.created_at !== created_at || state.run.round !== round) {
+      apply(state);
+      return;
+    }
     const selected = decisionMode() && !leaving ? currentDrafted()[index]?.id : undefined;
     S = { ...state, mode: state.mode || S.mode };
     keepDecisionSelected(selected);
     if (!leaving) render();
+    schedulePoll();
   } catch (error) {
     toast(error.message, true);
-    poll();
+    failed = true;
   } finally {
+    gradesInFlight.delete(request);
     endAction();
+    // The optimistic verdict did not save, so the server's state replaces it
+    if (failed) poll();
   }
 }
 
@@ -731,6 +825,8 @@ function jump(target) {
 }
 
 function submit() {
+  // A Decision batch advances by itself, so Enter has nothing to submit there
+  if (decisionMode()) return;
   if (S.run.phase === 'grading' && currentDrafted().every((s) => s.verdict !== null)) act('/api/submit', {});
 }
 
@@ -763,13 +859,32 @@ function renderUpdating() {
 
 function renderStopped() {
   const run = S.run;
-  const generation = decisionMode() ? 'generating decisions' : 'drafting';
-  const what = run.resume_phase === 'updating' ? 'updating criteria' : run.resume_phase === 'drafting' ? generation : 'grading';
+  const decision = decisionMode();
+  const finishing = decision && run.resume_phase === 'finishing';
+  const generation = decision ? 'generating decisions' : 'drafting';
+  const updating = decision ? 'between batches' : 'updating criteria';
+  const what = finishing ? 'building your decision policy' : run.resume_phase === 'updating' ? updating : run.resume_phase === 'drafting' ? generation : 'grading';
+  const retry = finishing ? 'Press I\'m done to try again' : 'Press run to retry';
   const banner = run.phase === 'error'
-    ? `<div class="banner error">${esc((run.error || 'Something failed').replace(/\.+$/, ''))}. Press run to retry.</div>`
-    : `<div class="banner">Stopped while ${what}. Press run to resume.</div>`;
+    ? `<div class="banner error">${esc((run.error || 'Something failed').replace(/\.+$/, ''))}. ${retry}.</div>`
+    : `<div class="banner">Stopped while ${what}. ${finishing ? 'Press I\'m done to finish.' : 'Press run to resume.'}</div>`;
   const tiles = currentDrafted().map((s) => sampleView(s));
-  $('view').innerHTML = `<section class="screen">${banner}<div class="grid${decisionMode() ? ' decision-compact-grid' : ''}">${tiles.join('')}</div></section>`;
+  const done = decision ? `<div class="decision-policy-actions">${doneButton()}</div>` : '';
+  $('view').innerHTML = `<section class="screen">${banner}${done}<div class="grid${decision ? ' decision-compact-grid' : ''}">${tiles.join('')}</div></section>`;
+  wireDone();
+}
+
+function renderFinishing() {
+  const p = S.run.progress || {};
+  const share = p.total ? (100 * p.done) / p.total : 0;
+  const rated = S.run.samples.filter((s) => s.usable).length;
+  $('view').innerHTML = `
+    <section class="screen box working" aria-live="polite">
+      <div class="spinner"></div>
+      <span class="box-title">Building your decision policy</span>
+      <span class="muted small">${esc(p.label || 'Reading your ratings')} · from ${rated} rated ${rated === 1 ? 'decision' : 'decisions'}</span>
+      <div class="meter"><span style="width:${share}%"></span></div>
+    </section>`;
 }
 
 function latest(c) {
@@ -841,9 +956,8 @@ let decisionPolicy = null;
 
 function decisionResultKey() {
   const run = S.run;
-  if (decisionMode() && ['ended', 'converged'].includes(run?.phase)) {
-    return `${run.created_at}:${run.round}:${run.phase}`;
-  }
+  // A run an older version left converged keeps its policy until it is resumed
+  if (decisionMode() && ['ended', 'converged'].includes(run?.phase)) return `${run.created_at}:${run.round}:${run.phase}`;
   return null;
 }
 
@@ -865,10 +979,12 @@ function renderDecisionResult() {
   const key = decisionResultKey();
   if (decisionPolicy?.key !== key) loadDecisionPolicy(key);
   const { text, error } = decisionPolicy;
-  const ended = run.phase === 'ended';
-  const capped = run.events.some((e) => e.kind === 'max_rounds' && e.round === run.round);
-  const title = ended ? 'Run completed' : capped ? 'Round limit reached' : 'Decision criteria converged';
-  const note = ended && run.ending?.note ? `<p class="muted small">${esc(run.ending.note)}</p>` : '';
+  const rated = run.samples.filter((s) => s.usable).length;
+  const legacy = run.phase === 'converged';
+  const title = legacy
+    ? 'Saved by an earlier version. Press run to keep rating, or I\'m done to finish.'
+    : `Completed from ${rated} rated ${rated === 1 ? 'decision' : 'decisions'}`;
+  const note = run.ending?.note ? `<p class="muted small">${esc(run.ending.note)}</p>` : '';
   const policy = text !== null
     ? `<pre id="policy-text" class="decision-policy-text" tabindex="0" role="region" aria-label="Decision Policy">${esc(text)}</pre>`
     : `<p class="muted small" role="status">${error ? 'Could not load the decision policy.' : 'Loading the decision policy…'}</p>`;
@@ -877,18 +993,18 @@ function renderDecisionResult() {
     <section class="screen box decision-result">
       <div class="result-head">
         <div><h3>Decision Policy</h3><p class="muted small">${title}</p>${note}</div>
-        <div class="score"><div class="score-num">${run.round}</div><div class="score-label">${run.round === 1 ? 'round' : 'rounds'}</div></div>
+        <div class="score"><div class="score-num">${run.round}</div><div class="score-label">${run.round === 1 ? 'batch' : 'batches'}</div></div>
       </div>
       ${policy}
       <div class="decision-policy-actions">
-        ${ended ? '' : '<button class="btn ghost" id="done">Done, end the run</button>'}
+        ${legacy ? doneButton() : ''}
         ${retry}
         <button class="btn" id="copy-policy" ${text === null ? 'disabled' : ''}>Copy Decision Policy</button>
         <a class="btn primary" href="/api/decision-policy?download=true" download>${icon('export')}Export Decision Policy</a>
       </div>
     </section>`;
-  $('done')?.addEventListener('click', openEnd);
   $('retry-policy')?.addEventListener('click', () => { loadDecisionPolicy(key); renderDecisionResult(); });
+  wireDone();
   $('copy-policy').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -931,20 +1047,21 @@ function openTable() {
   if (tableView === 'samples') {
     renderSamplesView(run, body);
   } else if (!run || !run.criteria.length) {
-    const detail = run && (run.round > 1 || ['ended', 'converged'].includes(run.phase))
-      ? 'Criteria appear when the loop finds a rule supported by your ratings.'
-      : 'Criteria can appear after the first round is graded.';
+    const detail = decisionMode()
+      ? 'Your decision policy is inferred from your ratings when you press I\'m done.'
+      : run && (run.round > 1 || ['ended', 'converged'].includes(run.phase))
+        ? 'Criteria appear when the loop finds a rule supported by your ratings.'
+        : 'Criteria can appear after the first round is graded.';
     body.innerHTML = `<p class="empty">No criteria yet. ${detail}</p>`;
   } else {
     const order = { active: 0, pending: 1, removed: 2, dropped: 3 };
     const criteria = [...run.criteria].sort((a, b) => order[a.status] - order[b.status] || a.proposed_round - b.proposed_round);
     const samples = run.samples.filter((s) => s.usable);
-    const oldest = run.round - setting('coarse_window');
     const head = samples.map((s) => {
       const cls = s.verdict ? 'yes' : 'no';
       const face = run.output_format === 'svg' ? `<div class="mini tile ${cls}"><img src="${svgUrl(s.text)}" alt=""></div>` : `<div class="mini ${cls}">${esc(s.id)}</div>`;
-      const inside = s.pinned || s.round >= oldest;
-      const open = run.phase !== 'updating';
+      const inside = insideWindow(s);
+      const open = ratingsOpen();
       const title = `${s.id}, round ${s.round}, ${verdictLabel(s).toLowerCase()}${s.pinned ? ', pinned' : ''}${open ? ', click to change' : ''}${inside ? '' : ', outside the window'}`;
       const tag = s.hard ? `<span class="pin-tag ${s.verdict ? 'yes' : 'no'}">${verdictLabel(s).toLowerCase()}</span>` : `<span class="round-tag">r${s.round}</span>`;
       const pinBox = `<button type="button" class="pin-check${s.pinned ? ' on' : ''}" data-pin="${esc(s.id)}" title="${s.pinned ? 'Pinned, click to unpin' : 'Pin: keep this verdict for the whole run'}" ${open ? '' : 'disabled'}>${icon('pin')}</button>`;
@@ -958,7 +1075,8 @@ function openTable() {
         const v = c.kind === 'must' ? column[s.id] : !column[s.id];
         return `<td class="cell ${v ? 'y' : 'n'}">${v ? '&#10003;' : '&#10007;'}</td>`;
       }).join('');
-      const life = c.status === 'active' ? `added r${c.added_round}, probed ${c.probes}x` : c.status === 'removed' ? `r${c.added_round} to r${c.removed_round}` : `dropped r${c.proposed_round}: ${esc(c.reason || '')}`;
+      const starter = c.source === 'starter' && c.status === 'active' && run.phase !== 'ended';
+      const life = starter ? 'starter hypothesis, tested when you finish' : c.status === 'active' ? `added r${c.added_round}, probed ${c.probes}x` : c.status === 'removed' ? `r${c.added_round} to r${c.removed_round}` : `dropped r${c.proposed_round}: ${esc(c.reason || '')}`;
       return `<tr class="${c.status === 'active' ? '' : 'retired'}">
         <td class="sticky"><span class="chip ${c.kind}">${kindLabel(c)}</span></td>
         <td class="text">${esc(c.text)}</td>
@@ -973,7 +1091,7 @@ function openTable() {
         <thead><tr><th class="sticky">Kind</th><th>Criterion</th><th>Status</th><th>Life</th><th>Window</th>${head}</tr></thead>
         <tbody>${rows}</tbody>
       </table>
-      <p class="muted small" style="margin-top:0.75rem">&#10003; follows, &#10007; breaks, &middot; not judged, ? judge failed. Sample borders show your verdict. Click a sample to change its verdict, and its pin to keep that verdict for the whole run. ${decisionMode() ? 'Both No and Hard no count as disagreement with the proposed decision.' : 'A hard no must be explained by a coarse criterion, a no by a fine one; no criterion may break a hard or pinned yes, and the drafter sees those as examples.'} Changes count from the next update. Window counts are from the last update.</p>`;
+      <p class="muted small" style="margin-top:0.75rem">&#10003; follows, &#10007; breaks, &middot; not judged, ? judge failed. Sample borders show your verdict. Click a sample to change its verdict, and its pin to keep that verdict for the whole run. ${decisionMode() ? 'Both No and Hard no count as disagreement with the proposed decision. Starter hypotheses only steer which decisions are generated. When you press I\'m done, every rating so far decides which criteria enter the policy.' : 'A hard no must be explained by a coarse criterion, a no by a fine one; no criterion may break a hard or pinned yes, and the drafter sees those as examples. Changes count from the next update. Window counts are from the last update.'}</p>`;
   }
   body.querySelectorAll('th.flip').forEach((th) => th.addEventListener('click', (e) => { e.stopPropagation(); verdictMenu(th); }));
   body.querySelectorAll('[data-pin]').forEach((b) => b.addEventListener('click', async (e) => {
@@ -986,14 +1104,23 @@ function openTable() {
   if (!$('table-dialog').open) $('table-dialog').showModal();
 }
 
+// A Decision run counts every rating, so only Design Loop verdicts age out of a window
+function insideWindow(sample) {
+  return decisionMode() || sample.pinned || sample.round >= S.run.round - setting('coarse_window');
+}
+
+function ratingsOpen() {
+  const run = S.run;
+  return !['updating', 'finishing', 'ended'].includes(run.phase) && !(decisionMode() && run.ending?.outcome);
+}
+
 function renderSamplesView(run, body) {
   const shown = run ? run.samples.filter((s) => s.ready) : [];
   if (!shown.length) {
     body.innerHTML = '<p class="empty">No samples yet.</p>';
     return;
   }
-  const oldest = run.round - setting('coarse_window');
-  const open = run.phase !== 'updating';
+  const open = ratingsOpen();
   const rounds = [...new Set(shown.map((s) => s.round))].sort((a, b) => a - b);
   const rows = rounds.map((r) => {
     const own = shown.filter((s) => s.round === r);
@@ -1001,7 +1128,7 @@ function renderSamplesView(run, body) {
     const tally = VERDICTS.map((v) => `<span class="tally ${v.key}" title="${v.label}">${count(v.key)}</span>`).join('');
     const tiles = own.map((s) => {
       const key = verdictKey(s) || 'none';
-      const inside = s.pinned || s.round >= oldest;
+      const inside = insideWindow(s);
       const snippet = (decisionMode() ? (s.scenario?.action ?? s.decision) : s.text) || '';
       const face = run.output_format === 'svg' ? `<img src="${svgUrl(s.text)}" alt="">` : `<span class="snippet">${esc(snippet.slice(0, 160))}</span>`;
       const title = `${s.id}, round ${s.round}, ${verdictLabel(s).toLowerCase() || 'not graded'}${s.pinned ? ', pinned' : ''}${s.probe ? `, probe of ${s.probe}` : ''}${open ? ', click to change' : ''}`;
@@ -1024,7 +1151,7 @@ function verdictMenu(th) {
   const run = S.run;
   const sample = run.samples.find((s) => s.id === th.dataset.sample);
   if (!sample) return;
-  const inside = sample.pinned || sample.round >= run.round - setting('coarse_window');
+  const inside = insideWindow(sample);
   const now = verdictKey(sample);
   const menu = document.createElement('div');
   menu.className = 'verdict-menu';
@@ -1051,14 +1178,9 @@ document.addEventListener('click', closeMenu);
 
 // ---------- End run ----------
 
+// Design Loop only: a Decision Loop ends with I'm done, which needs no note
 function openEnd() {
-  if (modeChanging || !S.run || S.run.phase === 'ended') return;
-  const decision = decisionMode();
-  $('end-title').textContent = decision ? 'Finish this Decision Loop?' : 'What made you stop?';
-  $('decision-end-help').hidden = !decision;
-  $('end-dialog').querySelectorAll('.end-choice').forEach((el) => { el.hidden = decision; });
-  $('end-dialog').querySelector('.end-note').textContent = decision ? 'Session note (optional)' : 'Why did you stop?';
-  $('end-note').placeholder = decision ? 'Add a note to the run record' : 'Converged: what is left to fix. Not converging: what to aim for instead.';
+  if (modeChanging || decisionMode() || !S.run || S.run.phase === 'ended') return;
   $('end-status').textContent = '';
   $('end-submit').disabled = false;
   syncEnd();
@@ -1067,7 +1189,7 @@ function openEnd() {
 }
 
 function syncEnd() {
-  const outcome = decisionMode() ? 'converged' : new FormData($('end-form')).get('outcome');
+  const outcome = new FormData($('end-form')).get('outcome');
   $('end-submit').textContent = outcome === 'diverged' ? `End and start run #${S.run.number + 1}` : 'End run';
 }
 
@@ -1075,11 +1197,10 @@ function setupEnd() {
   $('end-form').addEventListener('change', syncEnd);
   $('end-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const decision = decisionMode();
-    const outcome = decision ? 'converged' : new FormData($('end-form')).get('outcome');
+    const outcome = new FormData($('end-form')).get('outcome');
     const note = $('end-note').value;
     $('end-submit').disabled = true;
-    $('end-status').textContent = !decision && note.trim() ? 'Turning your note into criteria...' : 'Ending...';
+    $('end-status').textContent = note.trim() ? 'Turning your note into criteria...' : 'Ending...';
     if (await act('/api/end', { outcome, note })) {
       $('end-dialog').close();
       $('end-note').value = '';
@@ -1094,16 +1215,18 @@ function setupEnd() {
 // ---------- Settings ----------
 
 let models = null;
-const DESIGN_ONLY_SETTINGS = new Set(['output_format', 'sample_view', 'filter_extra', 'probe', 'fine_window', 'yes_window', 'fine_support']);
+// A Decision run counts every rating and never stops by itself, so windows and stopping rules
+// apply only to Design Loop
+const DESIGN_ONLY_SETTINGS = new Set(['output_format', 'sample_view', 'filter_extra', 'probe', 'fine_window', 'yes_window', 'fine_support', 'coarse_window', 'stable_rounds', 'max_rounds']);
 const DECISION_SETTING_COPY = {
   draft_temperature: { label: 'Scenario temperature', help: 'Default sampling temperature for scenario generation.' },
   judge_temperature: { label: 'Criteria temperature', help: 'Default sampling temperature for criteria inference and evaluation.' },
   draft_max_tokens: { label: 'Max output tokens', help: 'Token limit for the model when generating scenarios.' },
-  num_samples: { help: 'Proposed decisions to grade each round.' },
-  coarse_window: { label: 'Evidence window', help: 'How many previous rounds of ratings still count toward criteria.' },
-  coarse_support: { label: 'Minimum disagreements', help: 'No or Hard no ratings a new criterion must explain.' },
-  min_positives: { label: 'Minimum agreements', help: 'Yes or Hard yes ratings needed before adding criteria.' },
-  stable_rounds: { label: 'Stable rounds', help: 'Rounds without a change needed for the criteria to settle.' },
+  num_samples: { label: 'Decisions per batch', help: 'Rating every decision in a batch starts generating the next batch.' },
+  num_new_criteria: { label: 'New criteria when done', help: 'Most criteria proposed from your ratings when you press I\'m done.' },
+  coarse_support: { label: 'Minimum disagreements', help: 'No or Hard no ratings a criterion must explain to enter the policy.' },
+  min_positives: { label: 'Minimum agreements', help: 'Yes or Hard yes ratings needed before the policy can include criteria.' },
+  tolerance: { help: 'Share of Yes ratings a policy criterion may contradict; Hard yes and pinned ratings allow none.' },
 };
 
 // Every provider's models, fetched once per page and offered as a searchable list

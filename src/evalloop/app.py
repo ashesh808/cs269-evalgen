@@ -49,6 +49,10 @@ class RenderBody(BaseModel):
     run_created_at: float | None = None
 
 
+class SubmitBody(BaseModel):
+    round: int | None = None
+
+
 class EndBody(BaseModel):
     outcome: str
     note: str = ""
@@ -192,8 +196,8 @@ def create_app(
         return state(session.controller)
 
     @app.post("/api/submit")
-    async def submit(session: Session) -> dict[str, object]:
-        session.controller.submit()
+    async def submit(session: Session, body: SubmitBody | None = None) -> dict[str, object]:
+        session.controller.submit(body.round if body else None)
         return state(session.controller)
 
     @app.post("/api/render")
@@ -248,7 +252,7 @@ def create_app(
         run = session.controller.run
         policy = decision_policy(run) if run else None
         if policy is None:
-            raise HTTPException(409, "Complete a Decision Loop run to export its policy")
+            raise HTTPException(409, "Press I'm done to get this Decision Loop's policy")
         headers = (
             {"Content-Disposition": 'attachment; filename="decision-policy.txt"'}
             if download

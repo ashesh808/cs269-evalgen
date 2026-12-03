@@ -38,6 +38,19 @@ MENTIONS_SCENARIO = re.compile(
     r"\b(?:outputs?|scenarios?|situations?|cases?|examples?|samples?)\s*#?\d", re.I
 )
 
+# Hypotheses a Decision run starts from, written before any rating and fixed while rating
+STARTER_CRITERIA = 4
+
+# The policy header lines; a longer reply is not a header and falls back to the request
+MAX_DOMAIN_CHARS = 80
+MAX_OBJECTIVE_CHARS = 200
+
+# The policy appends its own clause about the person's preferences, so a reply that already ends
+# with one is trimmed; "according to" about anything else is part of the objective
+PREFERENCE_CLAUSE = re.compile(
+    r"[\s,]*\baccording to (?:the )?(?:user'?s?|person'?s?|their|your)\b.*$", re.I | re.S
+)
+
 # The aspects a round's scenarios take turns exploring, and the decisions they are asked to reach
 # They only spread the scenarios out; none says which aspect or decision the person prefers
 ASPECTS: tuple[str, ...] = (
@@ -305,6 +318,98 @@ async def ask_json(
     raise LLMError(f"{role} reply was not a JSON object after {PARSE_RETRIES + 1} tries")
 
 
+def criteria_schema(limit: int) -> dict[str, object]:
+    """The JSON schema of a list of at most limit must or must_not criteria."""
+    item = {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "enum": ["must", "must_not"]},
+            "text": {"type": "string"},
+        },
+        "required": ["kind", "text"],
+        "additionalProperties": False,
+    }
+    return {"type": "array", "items": item, "maxItems": limit}
+
+
+def criteria_entries(parsed: dict[str, object], role: str) -> list[object]:
+    """
+    The criteria list of a reply; a server may ignore the schema, so its shape is checked
+
+    Raises:
+        LLMError: The reply has no criteria list, so the run stops for a retry.
+    """
+    entries = parsed.get("criteria")
+    if not isinstance(entries, list):
+        raise LLMError(f"{role} reply had no list of criteria")
+    return entries
+
+
+def policy_line(value: object, limit: int) -> str:
+    """One line of a policy header from a reply: whitespace collapsed, '' when too long."""
+    text = " ".join(str(value or "").split()).rstrip(" .;:,")
+    return text if len(text) <= limit else ""
+
+
+async def starter_criteria(
+    chat: Chat,
+    prompt: str,
+    s: LoopSettings,
+    context: DecisionContext | None = None,
+) -> tuple[str, str, list[tuple[Kind, str]]]:
+    """
+    Names a Decision run's domain and objective and writes its starter hypotheses
+
+    The hypotheses are written before any rating, so they only decide what the generated
+    situations test; none is a preference until the ratings confirm it
+
+    Args:
+        chat: The LLM client.
+        prompt: The task the person gave.
+        s: The criteria inference role's settings.
+        context: The run's scope, sources and provided facts, None for legacy runs.
+
+    Returns:
+        The domain and the objective, each '' when the reply gave none that fits on a line,
+        and up to STARTER_CRITERIA (kind, text) pairs.
+
+    Raises:
+        LLMError: The server failed or the reply never parsed.
+    """
+    head = render(
+        "decision_starter",
+        prompt=prompt,
+        limit=STARTER_CRITERIA,
+        context=context,
+        user_source=USER_SOURCE,
+    )
+    schema: dict[str, object] = {
+        "type": "object",
+        "properties": {
+            "domain": {"type": "string"},
+            "objective": {"type": "string"},
+            "criteria": criteria_schema(STARTER_CRITERIA),
+        },
+        "required": ["domain", "objective", "criteria"],
+        "additionalProperties": False,
+    }
+    parsed = await ask_json(chat, [{"role": "user", "content": head}], schema, "starter", s)
+    domain = policy_line(parsed.get("domain"), MAX_DOMAIN_CHARS)
+    objective = PREFERENCE_CLAUSE.sub("", str(parsed.get("objective") or ""))
+    objective = policy_line(objective, MAX_OBJECTIVE_CHARS)
+    found: list[tuple[Kind, str]] = []
+    for entry in criteria_entries(parsed, "starter"):
+        if not isinstance(entry, dict):
+            continue
+        kind, text = entry.get("kind"), " ".join(str(entry.get("text", "")).split())
+        if kind in ("must", "must_not") and text and not MENTIONS_SCENARIO.search(text):
+            found.append((kind, text))
+    # The starters are fixed for the whole run, so a reply without one is asked for again
+    if not found:
+        raise LLMError("starter reply held no usable criteria")
+    return domain, objective[:1].upper() + objective[1:], found[:STARTER_CRITERIA]
+
+
 async def propose(
     chat: Chat,
     prompt: str,
@@ -381,7 +486,7 @@ async def propose(
     }
     parsed = await ask_json(chat, [{"role": "user", "content": parts}], schema, "propose", s)
     found: list[tuple[Kind, str]] = []
-    for entry in parsed.get("criteria", []) or []:  # type: ignore[union-attr]
+    for entry in criteria_entries(parsed, "propose"):
         if not isinstance(entry, dict):
             continue
         kind, text = entry.get("kind"), str(entry.get("text", "")).strip()
@@ -518,7 +623,7 @@ async def note_criteria(
     }
     parsed = await ask_json(chat, [{"role": "user", "content": head}], schema, "note", s)
     found: list[tuple[Kind, str]] = []
-    for entry in parsed.get("criteria", []) or []:  # type: ignore[union-attr]
+    for entry in criteria_entries(parsed, "note"):
         if not isinstance(entry, dict):
             continue
         kind, text = entry.get("kind"), str(entry.get("text", "")).strip()

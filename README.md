@@ -61,26 +61,38 @@ an agent should act on a schedule or trigger you describe.
 
 Task setup lets you enter facts the agent already knows and choose the sources it can use. Each
 source lists the fields it can supply. The default source simulates prices, availability, and timing
-from the requested service or public listings. The app labels simulated values and facts you provide.
-You can clear all sources to practice decisions with the request and your facts alone. A run keeps
-its task context so its ratings stay comparable. Start a fresh run to apply edits.
+from the requested service or public listings. You can clear all sources to practice decisions with
+the request and your facts alone. A run keeps its task context so its ratings stay comparable. Start
+a fresh run to apply edits.
 
 Scan the facts, compare the available options, and rate the **Proposed Decision**. Open **Action details** when
 you need the steps behind an action. Use **Hard No** or **No** when you disagree, and **Yes** or
 **Hard Yes** when you agree. Both kinds of No count as negative evidence.
 
+When a run starts, EvalLoop writes a short domain name, an objective, and a fixed set of starter
+criteria for your task. The situations test that same set of hypotheses throughout grading.
+
+**Decisions per batch** sets how many cards to rate before the next batch starts automatically.
 Nearby cards compare a baseline with variations that each change one fact, option attribute,
-unknown, or proposed action. After you submit a round, EvalLoop uses the ratings to infer and revise
-criteria. Later rounds can explore exceptions and interactions while retaining a specific comparison.
-Scenarios that challenge existing criteria stay available for you to rate.
+unknown, or proposed action. Later batches can explore exceptions and interactions. You can rate
+cards as they arrive and revise earlier ratings from the table.
+
+Press **I'm done** at any point to stop generating decisions. EvalLoop infers the policy from every
+decision you rated, including any ratings in the current batch. It tests the starter criteria and
+proposes new criteria from your ratings. A criterion enters the policy if it fits your agreements
+and explains enough of your disagreements. When evidence is too sparse, the policy explains why it
+could infer no criteria.
 
 Decision Loop settings let you select a model, reasoning level, and temperature independently for
-scenario generation, criteria inference, and criteria evaluation. Blank fields use the shared model
-settings and temperatures. Model pickers search the configured provider's catalog.
+scenario generation, criteria inference, and criteria evaluation. Starter criteria use the criteria
+inference settings. Blank fields use the shared model settings and temperatures. Model pickers
+search the configured provider's catalog.
 
-When the run ends, review the **Decision Policy** and copy it or download it as a UTF-8 text file.
-It contains the active criteria, the reason the run ended, and the scope of the inferred preferences.
-External actions require separate authorization. The ZIP export includes the policy and run history.
+Review the **Decision Policy** and copy it or download it as a UTF-8 text file. It lists the domain,
+the objective, the Must and Must not criteria, the session status, and its scope. The criteria are
+inferred preferences, not authorization to take external actions. The ZIP export includes the same
+policy text and the run history. A run saved by an earlier version keeps its ratings and continues
+with new batches when you press run.
 
 ## The algorithm
 

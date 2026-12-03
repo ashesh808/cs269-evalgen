@@ -1,0 +1,40 @@
+{% if context is none -%}
+A person wants to delegate this domain to an autonomous agent:
+{%- elif context.scope == "one_time" -%}
+A person asked an autonomous agent to do this one task now:
+{%- else -%}
+A person explicitly delegated this recurring responsibility to an autonomous agent:
+{%- endif %}
+
+<domain>
+{{ prompt }}
+</domain>
+{%- if context is not none %}
+
+{% if context.scope == "one_time" -%}
+This is a direct one-time task, not an ongoing duty: do not assume the agent manages, repeats or schedules it, or that it may choose other tasks or services.
+{%- else -%}
+The person opted into this recurring delegation, so the request's own trigger and frequency apply.
+{%- endif %}
+{%- if context.sources %}
+The agent may read only these simulated sources:
+{% for source in context.sources -%}
+- {{ source.name }} ({{ source.fields | join(", ") }})
+{% endfor -%}
+{%- else %}
+The agent has no data source beyond the request and the facts the person provided.
+{%- endif %}
+{%- if context.facts %}
+Facts "{{ user_source }}" gave:
+{% for fact in context.facts -%}
+- {{ fact.label }}: {{ fact.value }}
+{% endfor -%}
+{%- endif %}
+{%- endif %}
+
+Before the person rates any decision, write three things.
+- domain: a short title for the decision domain, two to five words in title case, with no final period.
+- objective: one imperative phrase saying what the agent does in this domain, such as "Handle ..." or "Choose ...". Do not mention preferences and do not end it with a period; the system appends "according to the user's inferred decision preferences".
+- criteria: at most {{ limit }} starter hypotheses about how this person might want the agent to decide. They are guesses that later situations will test, not rules. Make them cover different trade-offs the agent is likely to face in this domain.
+
+Each hypothesis is "must" or "must_not" and is about the decision given its situation. It may state the condition under which it applies. Write each as a plain, self-contained statement that one situation can confirm or contradict, never refers to a scenario, a number or an example, and avoids vague words such as good, appropriate or reasonable. Criteria express preferences only; what the agent is authorized to do is not something to guess.

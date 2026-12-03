@@ -13,14 +13,18 @@ from typing import Literal, NotRequired, TypedDict
 Kind = Literal["must", "must_not"]
 Level = Literal["coarse", "fine"]
 Status = Literal["active", "removed", "dropped", "pending"]
-Phase = Literal["drafting", "grading", "updating", "converged", "stopped", "error", "ended"]
-Source = Literal["loop", "user"]
+Phase = Literal[
+    "drafting", "grading", "updating", "finishing", "converged", "stopped", "error", "ended"
+]
+# starter: a Decision Loop hypothesis written before any rating; it steers which situations are
+# generated and enters the policy only if the ratings confirm it when the person finishes
+Source = Literal["loop", "user", "starter"]
 Mode = Literal["design", "decision"]
 
 MODES: tuple[Mode, ...] = ("design", "decision")
 
 # Phases with work in flight, which a server restart cannot resume mid-way
-BUSY: tuple[str, ...] = ("drafting", "updating")
+BUSY: tuple[str, ...] = ("drafting", "updating", "finishing")
 
 
 def decision_text(situation: str, decision: str) -> str:
@@ -174,6 +178,9 @@ class Run:
     mode: Mode = "design"
     # Fixed for the run's lifetime; None for design runs and for Decision runs saved before it
     decision_context: DecisionContext | None = None
+    # A Decision run's policy header, written with its starter criteria; empty for older runs
+    domain: str = ""
+    objective: str = ""
 
     def round_samples(self, round_: int | None = None) -> list[Sample]:
         """
@@ -231,6 +238,22 @@ class Run:
         positives = [s for s in graded if s.verdict and keep(s, k_yes)]
         negatives = [s for s in graded if not s.verdict and not s.hard and keep(s, k_fine)]
         return positives, negatives
+
+    def judgments(self) -> tuple[list[Sample], list[Sample]]:
+        """
+        Every rated Decision Loop sample of the run, regardless of round or window
+
+        A shown sample without a rating, and anything never shown, is left out
+
+        Returns:
+            The agreed and the disagreed samples, newest first.
+        """
+        graded = sorted(
+            (s for s in self.samples if s.usable),
+            key=lambda s: (s.round, s.created_at),
+            reverse=True,
+        )
+        return [s for s in graded if s.verdict], [s for s in graded if not s.verdict]
 
     def active(self, level: Level | None = None) -> list[Criterion]:
         """The criteria the drafter currently follows, of one level or both."""
@@ -325,4 +348,7 @@ def from_dict(data: dict[str, object]) -> Run:
         fields["mode"] = "design"
     if not isinstance(fields.get("decision_context"), dict):
         fields["decision_context"] = None
+    for name in ("domain", "objective"):
+        if not isinstance(fields.get(name), str):
+            fields[name] = ""
     return Run(**fields, samples=samples, criteria=criteria)  # type: ignore[arg-type]

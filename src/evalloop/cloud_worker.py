@@ -58,7 +58,7 @@ async def gateway_client(log: CallLogger | None = None) -> LLMClient:
 
 
 class PhaseSnapshot(TypedDict):
-    phase: Literal["drafting", "updating"]
+    phase: Literal["drafting", "updating", "finishing"]
     run: dict[str, object]
     defaults: dict[str, Any]
     overrides: dict[str, Value]
@@ -280,6 +280,8 @@ async def run_phase(session_id: str, job_id: str) -> None:
     try:
         if snapshot["phase"] == "drafting":
             await controller._draft()
+        elif snapshot["phase"] == "finishing":
+            await controller._finish()
         else:
             await controller._update()
     except JobSuperseded:
