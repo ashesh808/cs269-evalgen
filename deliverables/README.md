@@ -3,7 +3,7 @@
 | Deliverable | Source | Format |
 | --- | --- | --- |
 | Final paper | [main.tex](final-paper/main.tex) and [references.bib](final-paper/references.bib) | LaTeX article |
-| Final presentation | [PDF](final-presentation/convergence.pdf) and [Beamer source](final-presentation/main.tex) | Nineteen 16:9 slides |
+| Final presentation | [PDF](final-presentation/final_presentation.pdf) and [Beamer source](final-presentation/main.tex) | Nineteen 16:9 slides |
 
 Replace the bracketed prompts in the paper with your findings. Use the paper's bibliography file
 for citations and keep figures alongside the source that includes them.
@@ -47,8 +47,7 @@ setting. Proposal support was set to one unexplained rejection. [EvalLoop classr
 
 The supplied [Design Loop screenshot](final-presentation/assets/design-file-explorer.png) shows
 the Samples view for “Design an icon for file explorer.” The first five rounds received 1, 1, 6,
-7, and 8 Yes or Hard Yes ratings out of eight drafts each. The screenshot shows round 6 before
-it received any ratings.
+7, and 8 Yes or Hard Yes ratings out of eight drafts each.
 
 ## DoorDash follow-up
 
