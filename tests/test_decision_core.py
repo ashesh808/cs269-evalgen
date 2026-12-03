@@ -414,6 +414,81 @@ def test_next_batch_shows_prior_judgments_of_both_signs_from_every_batch(tmp_pat
     asyncio.run(go())
 
 
+def test_rejected_families_feed_their_fix_into_the_next_attempt(tmp_path: Path) -> None:
+    calendar = "Calendar"
+    fields = ["Meeting type", "Attendance", "Time", "Organizer", "Priority"]
+
+    def fact(label: str, value: str) -> dict[str, str]:
+        return {"label": label, "value": value, "source": calendar}
+
+    def card(facts: list[dict[str, str]], options: list[dict[str, object]]) -> dict[str, object]:
+        return {
+            "title": "Two meetings overlap",
+            "facts": facts,
+            "options": options,
+            "unknown": "",
+            "action": "Keep the team sync.",
+            "detail": "",
+        }
+
+    action = {"target": "action", "index": 0, "field": 0, "value": "Ask which to keep."}
+    meetings = [
+        {"label": label, "source": calendar, "facts": [fact("Time", "10:00"), fact("Priority", p)]}
+        for label, p in (("Team sync", "Low"), ("Client call", "High"))
+    ]
+    replies = iter(
+        [
+            # The two meetings' times as repeated shared facts
+            {
+                "baseline": card([fact("Time", "10:00"), fact("Time", "10:30")], []),
+                "variants": [action],
+            },
+            # A patch at a shared fact the baseline does not have
+            {
+                "baseline": card([], meetings),
+                "variants": [{"target": "fact", "index": 0, "field": 0, "value": "11:00"}],
+            },
+            {
+                "baseline": card([], meetings),
+                "variants": [{"target": "option", "index": 1, "field": 1, "value": "Low"}],
+            },
+        ]
+    )
+
+    async def scenario() -> None:
+        controller, chat = build(tmp_path, scenarios_only(lambda: json.dumps(next(replies))))
+        sources = [{"name": calendar, "fields": fields}]
+        context = {"scope": "recurring", "sources": sources, "facts": []}
+        controller.start("Resolve my calendar conflicts", context)  # type: ignore[arg-type]
+        await settle(controller)
+        run = controller.run
+        assert run is not None and run.phase == "grading"
+        cards = [s.scenario for s in run.round_samples() if s.ready]
+        assert len(cards) == 2 and all(c is not None and len(c["options"]) == 2 for c in cards)
+        assert [s.error for s in run.samples if s.error] == [
+            "scenario reply rejected: scenario labels repeat",
+            "scenario reply rejected: variant fact 0/0 is out of range",
+        ]
+
+        asked = [m for role, m in chat.calls if role == "scenario"]
+        assert len(asked) == 3  # the existing retry budget, nothing more
+        first, second, third = (text_of(m) for m in asked)
+        example = first.split('"options": ', 1)[1].split("\nThe patch", 1)[0]
+        assert [option["facts"][0] for option in json.loads(example)] == [
+            fact(fields[0], "first value"),
+            fact(fields[0], "second value"),
+        ]
+        assert "only point at an entry your baseline has" in first
+        assert "broke the card rules" not in first
+        assert "because scenario labels repeat. " in second and "make each one an option" in second
+        assert "is out of range" not in second
+        assert "because variant fact 0/0 is out of range" in third
+        assert '{"target": "action", "index": 0, "field": 0, "value": "..."}' in third
+        assert third.count("because scenario labels repeat") == 1
+
+    asyncio.run(scenario())
+
+
 def test_incomplete_group_is_retried_without_showing_partial_content(tmp_path: Path) -> None:
     async def scenario() -> None:
         replies = iter(

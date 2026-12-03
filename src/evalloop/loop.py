@@ -54,6 +54,7 @@ from evalloop.steps import (
     judge,
     note_criteria,
     propose,
+    scenario_feedback,
     starter_criteria,
 )
 
@@ -821,6 +822,7 @@ class Controller:
                     spot,
                     run.round,
                     context,
+                    feedback,
                 )
             except (LLMError, DraftError) as error:
                 # The family is discarded whole; one error record stays, the rest are unreserved
@@ -838,10 +840,13 @@ class Controller:
             self._progress("Generating decisions", len(shown) + done, total)
             await self._checkpoint()
 
+        feedback: list[str] = []
         for attempt in range(DECISION_TRIES):
             need = total - len(shown)
             if need <= 0:
                 break
+            # A retry is told why this round's earlier families were rejected, within the budget
+            feedback = scenario_feedback([s.error for s in run.round_samples() if s.error])
             # Samples are reserved in deterministic order, GROUP_SIZE cards to a family
             groups = [
                 [run.new_sample() for _ in range(min(GROUP_SIZE, need - start))]

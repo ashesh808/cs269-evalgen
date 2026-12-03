@@ -21,6 +21,14 @@ A card is a JSON object with exactly these fields:
 - facts: shared facts the sources can supply, only those that bear on the decision, each {"label", "value", "source"}. The source is exactly an enabled source name and the label exactly one of that source's fields. Labels are unique. Use [] when nothing applies.
 - options: two to four directly comparable alternatives when the sources can supply them, otherwise []. Each has a label, a source (exactly an enabled source name) and facts, each fact {"label", "value", "source"} with that same source and a label that is a field of it. All options list the same metric labels in the same order so their values line up side by side.
 - unknown: one short sentence naming what the agent cannot know from the enabled sources and the provided facts, or "" when nothing is missing. When a needed detail is not covered, leave it unknown rather than guess it.
+{%- if context.sources %}{% set s = context.sources[0] %}
+To compare items with the same fields, such as two meetings, give each item its own option and keep shared fact labels unique. For example:
+"options": [
+  {"label": "First", "source": {{ s.name | tojson }}, "facts": [{"label": {{ s.fields[0] | tojson }}, "value": "first value", "source": {{ s.name | tojson }}}]},
+  {"label": "Second", "source": {{ s.name | tojson }}, "facts": [{"label": {{ s.fields[0] | tojson }}, "value": "second value", "source": {{ s.name | tojson }}}]}
+]
+The patch {"target": "option", "index": 1, "field": 0, "value": "new value"} changes the second option's first fact.
+{%- endif %}
 {%- else -%}
 - facts: shared label/value facts, only those that bear on the decision. Labels are unique.
 - options: two to four directly comparable alternatives when useful, otherwise []. Each has a label and facts. All options list the same metric labels in the same order so their values line up side by side.
@@ -41,5 +49,5 @@ You write one family: a baseline card and variants. Each variant is a patch that
 {"target": "option", "index": i, "field": j, "value": "..."} replaces the value of fact j of option i.
 {"target": "unknown", "index": 0, "field": 0, "value": "..."} replaces the unknown sentence.
 {"target": "action", "index": 0, "field": 0, "value": "..."} replaces the proposed action.
-Indexes start at 0{% if context is not none %} and count only the facts you wrote, never the ones the system adds{% endif %}. Each patch applies to the baseline on its own and produces a distinct card. Replace only the information measured by the chosen field. Keep changes brief and neutral. Labels{% if context is not none %}, sources{% endif %} never change.
+Indexes start at 0{% if context is not none %} and count only the facts you wrote, never the ones the system adds{% endif %}. A patch may only point at an entry your baseline has: a fact patch needs facts[i], an option patch needs options[i].facts[j]. When the baseline has no such fact, patch the action or the unknown instead. Each patch applies to the baseline on its own and produces a distinct card. Replace only the information measured by the chosen field. Keep changes brief and neutral. Labels{% if context is not none %}, sources{% endif %} never change.
 Reply with the JSON object {"baseline": card, "variants": [patch, ...]} only.

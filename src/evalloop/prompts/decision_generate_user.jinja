@@ -66,3 +66,10 @@ Recent decisions the person disagreed with:
 
 Do not repeat these. Aim the variants at the preferences they leave unclear.
 {%- endif %}
+{%- if feedback %}
+
+An earlier family for this batch broke the card rules and was discarded. Fix this in your reply:
+{% for line in feedback -%}
+- {{ line }}
+{% endfor -%}
+{% endif %}

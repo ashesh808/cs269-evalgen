@@ -187,6 +187,48 @@ def rating(sample: Sample) -> str:
 # Rounds up to this one start from a bare baseline with one trade-off; later ones add context
 EARLY_ROUNDS = 2
 
+# How a family that broke the card contract is recorded, so a retry can be told what to fix
+REJECTED = "scenario reply rejected: "
+
+# Rejections a model makes often, each with the fix to ask for in the next attempt
+REPAIRS: tuple[tuple[str, str], ...] = (
+    (
+        "option labels repeat",
+        "Give every option a different label.",
+    ),
+    (
+        "labels repeat",
+        "Use each fact label at most once among the shared facts and once within each option. "
+        "To compare two items that have the same fields, such as two meetings, make each one an "
+        "option with the same fields in the same order, not repeated shared facts.",
+    ),
+    (
+        "is out of range",
+        "Every patch must point at an entry your baseline has: a fact patch at index i needs "
+        "facts[i] and field 0, an option patch at index i, field j needs options[i].facts[j]. "
+        "When the baseline has no such fact, change the action instead: "
+        '{"target": "action", "index": 0, "field": 0, "value": "..."}.',
+    ),
+)
+
+
+def scenario_feedback(errors: list[str]) -> list[str]:
+    """
+    Turns this round's rejected families into fixes for the next attempt, one per distinct error
+
+    Only contract violations are fed back; a failed or unreadable request says nothing to fix
+    """
+    found: list[str] = []
+    for error in errors:
+        if not error.startswith(REJECTED):
+            continue
+        problem = error.removeprefix(REJECTED)
+        fix = next((text for key, text in REPAIRS if problem.endswith(key)), "")
+        line = f"It was rejected because {problem}. {fix}".strip()
+        if line not in found:
+            found.append(line)
+    return found
+
 
 async def generate_scenarios(
     chat: Chat,
@@ -199,6 +241,7 @@ async def generate_scenarios(
     spot: int,
     round_: int,
     context: DecisionContext | None = None,
+    feedback: list[str] | None = None,
 ) -> list[Scenario]:
     """
     Generates one family of nearby compact scenarios: a baseline and size - 1 one-change variants
@@ -218,6 +261,8 @@ async def generate_scenarios(
         context: The run's scope, enabled sources and facts the person provided. None is a legacy
             run: ungrounded cards and the old rotation. Otherwise every generated fact and option
             must cite an enabled source, and the person's facts are added by the server.
+        feedback: Fixes for families this round rejected, from scenario_feedback; the reply is
+            validated exactly as strictly either way.
 
     Returns:
         The validated cards, baseline first, with the person's facts first on each.
@@ -253,6 +298,7 @@ async def generate_scenarios(
                 decision_kind=decision_kind,
                 context=context,
                 user_source=USER_SOURCE,
+                feedback=feedback or [],
             ),
         },
     ]
@@ -268,7 +314,7 @@ async def generate_scenarios(
     try:
         return parse_group(parsed, size, context)
     except ScenarioError as error:
-        raise DraftError(f"scenario reply rejected: {error}") from error
+        raise DraftError(f"{REJECTED}{error}") from error
 
 
 async def ask_json(
