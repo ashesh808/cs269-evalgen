@@ -3,7 +3,7 @@
 | Deliverable | Source | Format |
 | --- | --- | --- |
 | Final paper | [main.tex](final-paper/main.tex) and [references.bib](final-paper/references.bib) | LaTeX article |
-| Final presentation | [PDF](final-presentation/convergence.pdf) and [Beamer source](final-presentation/main.tex) | Twelve 16:9 slides |
+| Final presentation | [PDF](final-presentation/convergence.pdf) and [Beamer source](final-presentation/main.tex) | Twenty 16:9 slides |
 
 Replace the bracketed prompts in the paper with your findings. Use the paper's bibliography file
 for citations and keep figures alongside the source that includes them.
@@ -23,10 +23,10 @@ for each deliverable and upload the files from its folder.
 
 ## Convergence pilots
 
-The screenshots show round 2 of two exploratory runs. An AI assistant rated each run using a
-fixed rubric. Both used `zai/glm-5.3-flash`, four samples per round, a four-round limit, and a
-two-quiet-round convergence setting. Proposal support was set to one unexplained rejection. The
-results describe these two runs. [EvalLoop classroom app](https://cs269-evalloop.vercel.app/)
+An AI assistant rated each exploratory run using a fixed rubric. The Design Loop screenshot shows
+round 2 of its pilot. Both pilots used `zai/glm-5.3-flash`, four samples per round, a four-round
+limit, and a two-quiet-round convergence setting. Proposal support was set to one unexplained
+rejection. The results describe these two runs. [EvalLoop classroom app](https://cs269-evalloop.vercel.app/)
 
 - **Design Loop** used the prompt “Design a simple monochrome SVG icon for lunch delivery. Use a
   recognizable takeaway bag and make it readable at 32px.” The rubric favored a clear bag
@@ -42,3 +42,13 @@ results describe these two runs. [EvalLoop classroom app](https://cs269-evalloop
 | --- | ---: | --- | --- |
 | Design Loop | 16 | 3, 4, 4, 4 | Converged after round 4 |
 | Decision Loop | 16 | 0, 0, 0, 1 | Reached the round limit |
+
+## DoorDash follow-up
+
+The new Decision Loop screenshots come from a run of the deployed app with the same one-time
+request, $20 budget, and 35-minute deadline. An AI assistant applied the pilot rubric to 25
+simulated decisions across six complete four-card batches and one card from batch seven. The run
+recorded 11 agreements and 14 disagreements, including five Hard No ratings. Selecting **I'm done**
+generated the [decision policy](final-presentation/doordash-policy.txt) from those ratings.
+The download preserves the app's standard session-status text. The policy captures a total-cost
+limit and adds a familiarity rule outside the rating rubric. The deadline appears in the objective only.

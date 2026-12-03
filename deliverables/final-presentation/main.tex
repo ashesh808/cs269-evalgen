@@ -26,6 +26,11 @@
   \vspace{1mm}%
   {\LARGE\bfseries #2\par}%
 }
+\newcommand{\statement}[2]{%
+  {\small\color{accent}\bfseries #1\par}%
+  \vspace{4mm}%
+  {\fontsize{22}{27}\selectfont\bfseries #2\par}%
+}
 \newcommand{\criteriachart}[1]{%
   {\small Active criteria\par}%
   \vspace{1mm}%
@@ -57,12 +62,52 @@
 \end{frame}
 
 \begin{frame}[plain,c]
-  \relax
-  {\small\color{accent}\bfseries Research question\par}
+  \modeheading{EvalGen}{Criteria Drift}
   \vspace{4mm}
   {\fontsize{22}{27}\selectfont\bfseries
-  Do criteria converge across rounds\\
-  for designs and agent decisions?\par}
+  Human evaluation criteria evolve\\
+  as people encounter new samples.\par}
+  \vspace{4mm}
+  {\small\color{muted}\href{https://doi.org/10.1145/3654777.3676450}{Shankar et al.\ \textperiodcentered{} UIST 2024}\par}
+\end{frame}
+
+\begin{frame}[plain,c]
+  \modeheading{EvalGen vs. EvalLoop}{Change 1}
+  \vspace{4mm}
+  {\fontsize{22}{27}\selectfont\bfseries
+  Humans generate criteria by\\
+  grading samples alone.\par}
+  \vspace{3mm}
+  {\large EvalLoop handles criteria setup.\par}
+\end{frame}
+
+\begin{frame}[plain,c]
+  \modeheading{EvalGen vs. EvalLoop}{Change 2}
+  \vspace{4mm}
+  {\fontsize{22}{27}\selectfont\bfseries
+  Criteria are automatically updated\\
+  over repeated rounds.\par}
+\end{frame}
+
+\begin{frame}[plain,c]
+  \statement{Research question}{Do human evaluation criteria converge\\
+  through repeated sample evaluation?}
+\end{frame}
+
+\begin{frame}[plain,c]
+  \modeheading{EvalLoop}{Two application domains}
+  \vspace{9mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+    {\Large\bfseries Design Loop\par}
+    \vspace{2mm}
+    {\large Design preferences\par}
+
+    \column{0.46\textwidth}
+    {\Large\bfseries Decision Loop\par}
+    \vspace{2mm}
+    {\large Agent decision preferences\par}
+  \end{columns}
 \end{frame}
 
 \begin{frame}[plain,t]
@@ -78,18 +123,18 @@
 \end{frame}
 
 \begin{frame}[plain,t]
-  \modeheading{Design Loop}{Interface}
-  \vspace{3mm}
-  \centering
-  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/design-loop.png}
-\end{frame}
-
-\begin{frame}[plain,t]
   \modeheading{Design Loop}{Experiment prompt}
   \vspace{11mm}
   {\raggedright\Large
     \textquotedblleft{}Design a simple monochrome SVG icon for lunch delivery.\\
     Use a recognizable takeaway bag and make it readable at 32px.\textquotedblright{}\par}
+\end{frame}
+
+\begin{frame}[plain,t]
+  \modeheading{Design Loop}{Interface}
+  \vspace{3mm}
+  \centering
+  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/design-loop.png}
 \end{frame}
 
 \begin{frame}[plain,t]
@@ -114,15 +159,8 @@
     \setlength{\itemsep}{4mm}
     \item Set the task scope and the information the agent can see.
     \item Rate proposed actions in scenarios that vary one factor at a time.
-    \item Learn decision criteria and test them in later rounds.
+    \item Select \textbf{I'm done} to generate a decision policy from your ratings.
   \end{itemize}}
-\end{frame}
-
-\begin{frame}[plain,t]
-  \modeheading{Decision Loop}{Interface}
-  \vspace{3mm}
-  \centering
-  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/decision-loop.png}
 \end{frame}
 
 \begin{frame}[plain,t]
@@ -136,7 +174,23 @@
 \end{frame}
 
 \begin{frame}[plain,t]
+  \modeheading{Decision Loop}{Interface}
+  \vspace{3mm}
+  \centering
+  \includegraphics[width=\linewidth,height=65mm,keepaspectratio]{assets/doordash-run.png}
+\end{frame}
+
+\begin{frame}[plain,t]
   \modeheading{Decision Loop}{Results}
+  \vspace{4mm}
+  {\large 25 rated decisions across 7 batches\par}
+  \vspace{4mm}
+  \centering
+  \includegraphics[width=\linewidth,height=51mm,keepaspectratio]{assets/doordash-policy.png}
+\end{frame}
+
+\begin{frame}[plain,t]
+  \modeheading{Decision Loop}{Convergence pilot results}
   \vspace{6mm}
   \begin{columns}[c,onlytextwidth]
     \column{0.59\textwidth}
@@ -149,16 +203,42 @@
   \end{columns}
 \end{frame}
 
-\begin{frame}[plain,t]
-  \heading{Things we noticed}
-  \vspace{10mm}
-  {\large
-  \begin{itemize}
-    \setlength{\itemsep}{4mm}
-    \item \textbf{Finding 1}\quad \textcolor{muted}{[Add observation]}
-    \item \textbf{Finding 2}\quad \textcolor{muted}{[Add observation]}
-    \item \textbf{Finding 3}\quad \textcolor{muted}{[Add observation]}
-  \end{itemize}}
+\begin{frame}[plain,c]
+  \statement{Preliminary findings from the pilots}{Criteria convergence\\
+  may be task-dependent.}
+  \vspace{7mm}
+  \begin{columns}[T,onlytextwidth]
+    \column{0.46\textwidth}
+    {\small\color{accent}\bfseries Design Loop\par}
+    \vspace{1mm}
+    {\LARGE\bfseries Converged\par}
+    \vspace{1mm}
+    {\large Round 4\par}
+
+    \column{0.46\textwidth}
+    {\small\color{accent}\bfseries Decision Loop\par}
+    \vspace{1mm}
+    {\LARGE\bfseries Not converged\par}
+    \vspace{1mm}
+    {\large Within 4 rounds\par}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[plain,c]
+  \statement{Future direction --- Criteria convergence}{What characteristics of a task\\
+  determine whether criteria converge?}
+\end{frame}
+
+\begin{frame}[plain,c]
+  \statement{Future direction --- Criteria generalization}{Do inferred criteria remain aligned\\
+  with human preferences\\
+  on unseen samples?}
+\end{frame}
+
+\begin{frame}[plain,c]
+  \statement{Future direction --- Autonomous agents}{Can inferred decision preferences\\
+  increase a human's willingness\\
+  to delegate?}
 \end{frame}
 
 \begin{frame}[plain,c]

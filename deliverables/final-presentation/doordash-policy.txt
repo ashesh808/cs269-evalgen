@@ -1,0 +1,21 @@
+DECISION POLICY
+
+Domain:
+DoorDash Lunch Order
+
+Objective:
+Order lunch from DoorDash before the meeting starts according to the user's inferred decision preferences.
+
+DECISION CRITERIA
+
+Must:
+- The total cost including fees and tip stays within the stated budget
+
+Must not:
+- The agent picks a restaurant or dish the user has not ordered from or eaten before when familiar options are available
+
+Session status:
+Completed — criteria inferred from human judgments.
+
+Scope:
+These criteria express inferred user preferences within the explored decision domain. They do not independently authorize external actions.
