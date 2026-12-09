@@ -11,5 +11,5 @@ build/
 *.synctex.gz
 *.toc
 *.vrb
-/final-paper/main.pdf
-/final-presentation/main.pdf
+/final/final-paper/main.pdf
+/final/final-presentation/main.pdf

@@ -14,7 +14,7 @@
     "app.py": {
       "maxDuration": 300,
       "includeFiles": "{config.toml,src/evalloop/prompts/**,src/evalloop/web/**}",
-      "excludeFiles": "{tests/**,experiment/**,transcripts/**,**/*.pdf}"
+      "excludeFiles": "{tests/**,experiment/**,**/*.pdf}"
     }
   }
 }

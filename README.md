@@ -15,8 +15,8 @@ The site's logo is a draft from one EvalLoop run, `src/evalloop/web/logo.svg`.
 | [`src/evalloop/`](src/evalloop/) | Application, prompts, and web interface |
 | [`scripts/`](scripts/) and [`tests/`](tests/) | Local entry point and tests |
 | [`docs/`](docs/) | Design Loop and Decision Loop algorithms and pseudocode |
-| [`research/`](research/) | Earlier EvalGen study materials and the hackathon report |
-| [`deliverables/`](deliverables/) | LaTeX starters for the final paper and presentation |
+| [`experiment/`](experiment/) | Earlier EvalGen study prompts, exports, and samples |
+| [`deliverables/`](deliverables/) | Hackathon report and transcript, final paper, and final presentation |
 
 ## Install and run
 
