@@ -1,7 +1,7 @@
 # Iterations
 
 Each iteration is one cycle of a test run by the user, the failures found in it, and the fixes made before the next run.
-The code lives on branch `EvalLoop-v2` in the worktree `temp/evalloop-v2`, served on port 8270.
+These runs used the `EvalLoop-v2` development branch and served the app on port 8270.
 
 ## Iteration 0: speed
 
