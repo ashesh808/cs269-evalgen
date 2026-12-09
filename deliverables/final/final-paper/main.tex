@@ -11,7 +11,7 @@
 
 \begin{document}
 
-\title{EvalLoop: Continuous Convergence of Criteria with a Human Grader Loop}
+\title{CriteriaLoop: Continuous Convergence of Criteria with a Human Grader Loop}
 
 \author{KK Thuwajit}
 \affiliation{%
@@ -33,7 +33,7 @@
 
 \begin{abstract}
 People can often recognize a satisfactory output before they can articulate the criteria
-behind that judgment. EvalLoop uses four-level verdicts to infer natural-language criteria
+behind that judgment. CriteriaLoop uses four-level verdicts to infer natural-language criteria
 and exposes the grader to new examples as the task progresses. In Design Loop, criteria at
 two levels guide the next batch of drafts, and probes test whether individual criteria are
 needed. In Decision Loop, controlled variations of hypothetical actions elicit verdicts that
@@ -74,7 +74,7 @@ that can reveal when an inferred rule is too restrictive.
 We ask whether a system can learn a person's evaluation criteria as they encounter and
 judge more examples. We hypothesize that exposure to examples helps a grader settle on
 conditions sufficient for acceptance. We approximate those conditions using properties
-that appear necessary on the observed examples. EvalLoop implements this idea in two
+that appear necessary on the observed examples. CriteriaLoop implements this idea in two
 settings. Design Loop updates coarse and fine criteria after each round and uses the
 current lists to draft, filter, and probe.
 Decision Loop presents proposed actions in controlled hypothetical scenarios and builds a
@@ -95,7 +95,7 @@ assertions for user-confirmed criteria and reports that people revise those crit
 they see outputs~\cite{shankar2024evalgen}. EvalLM helps prompt designers compare
 generated outputs on criteria they can write and revise. Its evaluation assistant
 explains the comparisons and its criteria reviewer suggests refinements~\cite{kim2024evallm}.
-EvalLoop uses verdicts to revise the criteria themselves and uses those criteria to shape
+CriteriaLoop uses verdicts to revise the criteria themselves and uses those criteria to shape
 which drafts the grader sees next.
 
 \emph{Active preference elicitation.} GATE generates queries conditioned on the
@@ -104,9 +104,9 @@ label~\cite{li2025gate}. MoCHA asks users to annotate generated textual countere
 that resemble previously labeled data and cross a predicted label boundary~\cite{gebreegziabher2025mocha}.
 \textit{Asking Easy Questions} chooses trajectory comparisons by expected information
 gain under a model of human responses, making it possible to favor comparisons people
-can answer confidently~\cite{biyik2020easy}. These approaches motivate EvalLoop's
+can answer confidently~\cite{biyik2020easy}. These approaches motivate CriteriaLoop's
 criterion probes and one-field scenario variants as ways to expose the consequences of
-particular requirements. EvalLoop uses a four-verdict interface and schedules its Design
+particular requirements. CriteriaLoop uses a four-verdict interface and schedules its Design
 Loop probes by how often a criterion has already been tested.
 
 \emph{Rule induction.} Hypothesis Search proposes natural-language hypotheses
@@ -114,7 +114,7 @@ from input--output examples, implements them as programs, and tests the programs
 examples~\cite{wang2024hypothesis}. \textit{Learning to Judge} studies how LLMs
 generate task-specific scoring rubrics and finds that rubrics applied consistently within
 one model can still yield limited cross-model agreement and weaker alignment with human
-judgments~\cite{siro2026learning}. EvalLoop adapts the proposal-and-check structure to
+judgments~\cite{siro2026learning}. CriteriaLoop adapts the proposal-and-check structure to
 preference learning. An LLM checks individual properties of an output and explicit
 acceptance and rejection tests determine which proposed criteria enter the learned list.
 
@@ -390,7 +390,7 @@ verdict to the next drafts in that setup.
 \subsection{Interface}
 \label{sec:interface}
 
-EvalLoop runs as a web application. The grading view shows one draft at a time with four buttons,
+CriteriaLoop runs as a web application. The grading view shows one draft at a time with four buttons,
 hard no, no, yes and hard yes, colored so the hard ones stand out, and two small buttons to go
 back and to end the run. Verdicts can also be given with the arrow keys, with Shift for the hard
 ones, or by swiping. Criteria were kept out of the grading view, so the current list could not
@@ -593,7 +593,7 @@ after people inspect and test the policy.
 
 \section{Conclusion}
 
-EvalLoop uses verdicts on generated examples to learn rules a grader can inspect.
+CriteriaLoop uses verdicts on generated examples to learn rules a grader can inspect.
 Design Loop uses current rules to draft the next batch and tests individual rules with
 probes. Decision Loop asks for ratings on controlled scenarios and checks candidate
 rules before exporting a policy. Every file-explorer draft in round five was accepted,

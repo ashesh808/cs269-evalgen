@@ -9,7 +9,7 @@
 
 | Deliverable | Source | Format |
 | --- | --- | --- |
-| Final paper | [PDF](final/final-paper/final_paper.pdf), [LaTeX source](final/final-paper/main.tex), and [bibliography](final/final-paper/references.bib) | ACM manuscript |
+| CriteriaLoop | [PDF](final/final-paper/CriteriaLoop.pdf), [LaTeX source](final/final-paper/main.tex), and [bibliography](final/final-paper/references.bib) | ACM manuscript |
 | Final presentation | [PDF](final/final-presentation/final_presentation.pdf) and [Beamer source](final/final-presentation/main.tex) | 16:9 slides |
 
 ### Build locally
