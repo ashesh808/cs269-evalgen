@@ -38,11 +38,10 @@ two levels guide the next batch of drafts, and probes test whether individual cr
 needed. In Decision Loop, controlled variations of hypothetical actions elicit verdicts that
 are compiled into a policy at the end of the run. In a file-explorer icon run, acceptance
 rose from one of eight drafts in each of the first two rounds to eight of eight in round five.
-In a simulated DoorDash run, the policy captured the budget but added a familiarity
-preference absent from the grading rubric. A run on handling calls during sleep yielded 24
-ratings and three caller-specific rules that accounted for seven of the twelve disagreements
-under the system's judge. These runs illustrate how the loop can move toward drafts the
-grader accepts and how learned rules can reflect the examples the system chose to show.
+A run on handling calls during sleep yielded 24 ratings and three caller-specific rules
+that accounted for seven of the twelve disagreements under the system's judge. These
+runs illustrate how the loop can move toward drafts the grader accepts and how learned
+rules can reflect the examples the system chose to show.
 \end{abstract}
 
 \begin{CCSXML}
@@ -82,9 +81,9 @@ verdicts and let the grader pin examples they want to retain.
 
 We distinguish the acceptance of generated examples, stability of the criterion list,
 and the scope of the rules that explain the ratings. For a decision policy, we can ask
-which requirements from a known rubric survived and whether the rules cover cases beyond
-the ones that supported them. We examine these questions in exploratory runs on SVG icons,
-simulated lunch ordering, and decisions about interruptions during sleep.
+which aspects of a scenario affect the verdict and whether the rules cover cases beyond
+the ones that supported them. We examine these questions in exploratory runs on SVG icons
+and decisions about interruptions during sleep.
 
 \section{Related Work}
 
@@ -275,9 +274,9 @@ and proposes up to four starter criteria. The scenario model sees the task, the 
 starters, and up to six examples on each side of the ratings, giving priority to pins
 and strong verdicts. It generates families of up to four cards. Each family contains a
 baseline and variants that change one field relative to it. For example, a variant can
-change a delivery price while keeping the options and proposed order fixed. The controller
-validates the family and source fields. Cards can violate starter criteria. Completing a
-batch starts the next batch.
+change the number of calls from a contact while keeping the proposed action fixed. The
+controller validates the family and source fields. Cards can violate starter criteria.
+Completing a batch starts the next batch.
 
 \emph{Policy inference.} Selecting \textit{I'm done} stops generation and uses the latest
 rating on each graded decision, including decisions in unfinished batches. Both types of
@@ -293,8 +292,7 @@ rules alongside the objective and scope, or explains why the evidence yielded no
 \section{Evaluation}
 \label{sec:evaluation}
 
-We examined five exploratory runs. Two used Design Loop to generate SVG icons. Two used
-versions of Decision Loop to propose actions from simulated DoorDash listings, and one used
+We examined three exploratory runs. Two used Design Loop to generate SVG icons. One used
 Decision Loop to decide whether a call should ring while the person was sleeping.
 
 \emph{Design tasks.} The first prompt was “Design an icon for file explorer.” The saved
@@ -303,12 +301,9 @@ The second prompt asked for a simple monochrome lunch-delivery icon with a recog
 takeaway bag and legibility at 32 pixels. An AI assistant applied a fixed rubric based
 on those three requirements.
 
-\emph{Lunch ordering.} The prompt was “Get me lunch from DoorDash before my next meeting.”
-Both lunch-ordering runs used a \$20 budget and 35 minutes until the meeting. An AI
-assistant used the same rubric in both. The rubric accepted an eligible order and
-allowed a clarification when a missing detail prevented a choice. The short pilot used
-the earlier capped workflow. In the follow-up, the grader ended the run and requested
-the policy after finishing the ratings.
+The lunch-delivery pilot used GLM-5.3-Flash, four drafts per round, a four-round cap,
+and a two-round stability setting. One unexplained rejection was enough to meet the
+support threshold. The pilot collected 16 grades.
 
 \emph{Calls during sleep.} The recurring task offered two actions, allowing the call to
 ring and silencing it. A simulated phone supplied caller identity, contact category, and
@@ -316,17 +311,13 @@ repeated calls. Batches contained eight decisions. The scenario model was GPT-6.
 and GPT-6.2 Sol proposed and judged criteria. A rule had to be consistent with the
 agreements and explain at least two disagreements.
 
-\emph{Pilot settings.} The two short pilots used GLM-5.3-Flash, four examples per round,
-a four-round cap, and a two-round stability setting. One unexplained rejection was
-enough to meet the support threshold in these pilots. Each pilot collected 16 grades.
-
 \emph{Measurements.} For the file-explorer run, we counted Yes and Hard Yes as
-acceptances among the drafts shown. For the short pilots, we recorded the number of active
-criteria after each update and the app's stop reason. The stop reason matters because
-successive lists of equal length can contain different criteria. We compared the DoorDash
-follow-up policy with the rubric. For the call run, we counted the grades and used the
-exported judge decisions to see which disagreements each rule accounted
-for.\footnote{The call run export is in \path{experiment/decision-loop/evalloop-run01-round04}.}
+acceptances among the drafts shown. For the lunch-delivery pilot, we recorded the number
+of active criteria after each update and the app's stop reason. The stop reason matters
+because successive lists of equal length can contain different criteria. For the call
+run, we counted the grades and used the exported judge decisions to see which
+disagreements each rule accounted for.\footnote{The call run export is in
+\path{experiment/decision-loop/evalloop-run01-round04}.}
 
 \section{Results}
 
@@ -342,7 +333,7 @@ on a dark square with a blue landscape thumbnail and varied smaller details such
 the sky and mountain shapes. The saved view shows eight ungraded drafts in round six.
 The trace therefore captures rising acceptance within the batches shown.
 
-\begin{table}
+\begin{table}[!hb]
   \caption{Recorded verdicts for the five rated rounds of the file-explorer icon run.}
   \label{tab:icon-verdicts}
   \centering
@@ -362,48 +353,12 @@ The trace therefore captures rising acceptance within the batches shown.
   \end{tabular}
 \end{table}
 
-\subsection{Short convergence pilots}
+\subsection{Lunch-delivery icon}
 
 The lunch-delivery icon run produced three active criteria in the first round and four
-from the second round onward (Table~\ref{tab:pilot-convergence}). A draft with a clock
-badge received a No, and the update added a criterion against a circle in the upper-right
-corner. The app reported convergence after round four.
-
-In the earlier DoorDash pilot, every decision in the first two rounds received approval.
-Those rounds supplied no disagreements to distinguish proposed rules. The active list
-was still empty after round three, and one criterion was active when the app reached
-the round limit.
-
-\begin{table}
-  \caption{Active criteria after each round in two short AI-graded pilots. The earlier
-    Decision Loop workflow used a round cap.}
-  \label{tab:pilot-convergence}
-  \centering
-  \small
-  \begin{tabular}{@{}lccccl@{}}
-    \toprule
-    & \multicolumn{4}{c}{Round} & \\
-    \cmidrule(lr){2-5}
-    Mode & 1 & 2 & 3 & 4 & App outcome \\
-    \midrule
-    Design Loop   & 3 & 4 & 4 & 4 & Converged \\
-    Decision Loop & 0 & 0 & 0 & 1 & Reached round cap \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\subsection{DoorDash policy follow-up}
-
-The follow-up yielded 25 rated decisions across six complete four-card batches and one
-card in a seventh batch. There were 11 agreements and 14 disagreements, including five
-Hard No ratings. The run ended when the grader selected \textit{I'm done}.
-
-The policy had two rules. One required total cost, including fees and tip, to stay
-within the budget. The other prohibited choosing an unfamiliar restaurant or dish when
-a familiar option was available. The budget requirement matched the rubric. The meeting
-deadline appeared only in the policy objective. The familiarity rule added a preference
-outside the rubric, which could change the policy's answer for an unfamiliar order that
-otherwise satisfied the budget and deadline.
+from the second round onward. A draft with a clock badge received a No, and the update
+added a criterion against a circle in the upper-right corner. The app reported
+convergence after round four.
 
 \subsection{Calls during sleep}
 \label{sec:call-results}
@@ -414,7 +369,7 @@ with all eight cards in batch four unrated. All four starter criteria were dropp
 decision to silence a repeated unidentified call broke one starter rule. Each of the
 other three explained at most one disagreement.
 
-\begin{table}
+\begin{table}[!htbp]
   \caption{Rules exported in the call run and the number of rated disagreements that
     the model judge marked as breaking each rule. Each rule was consistent with all
     twelve agreements.}
@@ -450,9 +405,8 @@ repetition, while the exported rules describe particular callers and call counts
 
   \item \textbf{Criteria drift may be partially system-induced.} What the system infers
   can change as examples enter or leave the evidence window. In a development run, an
-  earlier Hard Yes on a two-bar folder blocked a later proposal for three bars. The
-  DoorDash run shows another source of error. The grading rubric was fixed, yet the
-  inference step admitted a familiarity rule outside it.
+  earlier Hard Yes on a two-bar folder blocked a later proposal for three bars. Once
+  that verdict leaves the window, the same proposal can pass the necessity check.
 
   \item \textbf{Output convergence does not imply semantic convergence.} All eight
   file-explorer drafts in round five were accepted, and they shared a dark tile and
@@ -471,10 +425,10 @@ repetition, while the exported rules describe particular callers and call counts
   an interruption, often without knowing why the caller called.
 \end{itemize}
 
-These are exploratory runs on a small set of tasks. The short pilots and DoorDash
-follow-up used AI assistants following fixed rubrics. The policy checks use the same
-decisions that supplied the evidence for learning, so their coverage describes fit
-within each run.
+These are exploratory runs on a small set of tasks. An AI assistant graded the
+lunch-delivery icon pilot using a fixed rubric. The call policy was checked on the
+same decisions that supplied the evidence for learning, so its coverage describes
+fit within that run.
 
 \section{Future Work}
 
@@ -488,8 +442,8 @@ and to what extent is it a consequence of the system eliciting them?}
   \item \textbf{Semantic generalization.} Infer broader rules about urgency or repetition
   from the rated decisions. Compare them with caller-specific rules on held-out categories.
   \item \textbf{Active counterexample generation.} Generate plausible cases that break
-  one current rule, such as an unfamiliar lunch order with the same price and delivery
-  time, and ask the grader whether they would still accept the decision.
+  one current rule, such as silencing a building-security call with different times
+  between retries, and ask the grader when they would accept the decision.
   \item \textbf{Human versus system-induced criteria drift.} Compare adaptive and fixed
   sample sequences, with the same cases rated at several points. Changes in those repeated
   ratings would help distinguish a shift in judgment from a shift in the learned rules.
@@ -504,9 +458,9 @@ Evalfinity uses verdicts on generated examples to learn rules a grader can inspe
 Design Loop uses current rules to draft the next batch and tests individual rules with
 probes. Decision Loop asks for ratings on controlled scenarios and checks candidate
 rules before exporting a policy. The icon runs illustrate how approval can rise as
-the system refines its drafts. The lunch and call runs show how the rules that fit
-those ratings can depend on the scenarios shown. Testing rules on held-out examples
-and eliciting repeated judgments would help establish which preferences persist.
+the system refines its drafts. The call run shows how rules that fit the ratings can
+depend on the scenarios shown. Testing rules on held-out examples and eliciting
+repeated judgments would help establish which preferences persist.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
