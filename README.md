@@ -5,7 +5,7 @@ They only grade drafts, round after round, as hard no, no, yes or hard yes.
 The system proposes must and must-not criteria from those verdicts, keeps the ones no positive breaks, and drafts the next round under them.
 The LLM only drafts, proposes and answers true or false; every count and decision is made in code.
 
-The history of the design, run by run, is in `data/logs/ITERATIONS.md`.
+The [Design Loop run notes](experiment/design-loop/ITERATIONS.md) document the development runs.
 The site's logo is a draft from one Evalfinity run, `src/evalfinity/web/logo.svg`.
 
 ## Repository map
@@ -15,7 +15,7 @@ The site's logo is a draft from one Evalfinity run, `src/evalfinity/web/logo.svg
 | [`src/evalfinity/`](src/evalfinity/) | Application, prompts, and web interface |
 | [`scripts/`](scripts/) and [`tests/`](tests/) | Local entry point and tests |
 | [`docs/`](docs/) | Design Loop and Decision Loop algorithms and pseudocode |
-| [`experiment/`](experiment/) | Earlier EvalGen study prompts, exports, and samples |
+| [`experiment/`](experiment/) | Design Loop and Decision Loop runs and earlier EvalGen study exports |
 | [`deliverables/`](deliverables/) | Hackathon report and transcript, final paper, and final presentation |
 
 ## Install and run
@@ -32,7 +32,9 @@ uv run python scripts/serve.py
 
 Open <http://127.0.0.1:8270>.
 `config.toml` names one OpenAI-compatible provider under `[Provider]`, OpenRouter by default, and `.env` holds its key as `API_KEY`.
-The model setting is a model id, by default `z-ai/glm-5.3-flash`, and the settings popup searches every model the provider lists.
+Design Loop and Decision Loop default to GPT-6.2 Sol (`openai/gpt-6.2-sol`) locally and in the
+hosted app. Decision Loop roles inherit this model unless overridden. The settings popup
+searches the provider's model catalog.
 
 ## Using it
 
@@ -68,11 +70,12 @@ Describe a task, such as ordering lunch through a named service. **One-time requ
 to handle the task you gave. Select **Recurring responsibility** in **Task setup** to evaluate how
 an agent should act on a schedule or trigger you describe.
 
-Task setup lets you enter facts the agent already knows and choose the sources it can use. Each
-source lists the fields it can supply. The default source simulates prices, availability, and timing
-from the requested service or public listings. You can clear all sources to practice decisions with
-the request and your facts alone. A run keeps its task context so its ratings stay comparable. Start
-a fresh run to apply edits.
+Use **Available actions** in Task setup to choose what the simulated agent can propose. Add your own
+actions, such as **Place order** or **Ask for confirmation**. Leave the list empty to let the task
+guide the proposals. Under **Data sources**, choose what the agent can read. Each source lists the
+fields it can supply. The default source simulates prices, availability, and timing from the
+requested service or public listings. A run keeps its task context so its ratings stay comparable.
+Start a fresh run to apply edits.
 
 Scan the facts, compare the available options, and rate the **Proposed Decision**. Open **Action details** when
 you need the steps behind an action. Use **Hard No** or **No** when you disagree, and **Yes** or

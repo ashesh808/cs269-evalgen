@@ -22,7 +22,9 @@ No source is enabled: leave facts and options empty.
 {%- endif %}
 
 Write one family of {{ size }} cards: the baseline and {{ variants }} variant{{ '' if variants == 1 else 's' }}.
-{% if decision_kind -%}
+{% if context is not none and context.get("actions") -%}
+Use the available action {{ decision_kind | tojson }} for the baseline's proposed action.
+{% elif decision_kind -%}
 The baseline's proposed action should be: {{ decision_kind }}.
 {% endif -%}
 Explore this aspect: {{ aspect }}.

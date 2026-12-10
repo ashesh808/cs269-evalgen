@@ -1,0 +1,10 @@
+Situation:
+First call from the pharmacy
+
+Caller identity: Your pharmacy (source: Phone)
+repeated calls: First call (source: Phone)
+
+Unknown: The reason for the call is unknown.
+
+Decision:
+Allow the call to ring: Let this call ring.

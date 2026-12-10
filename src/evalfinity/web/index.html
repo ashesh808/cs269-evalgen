@@ -1,14 +1,32 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Evalfinity</title>
   <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <script>
+    try {
+      if (localStorage.getItem('evalfinity-theme') === 'light') {
+        document.documentElement.dataset.theme = 'light';
+      }
+    } catch { /* Storage is optional. */ }
+  </script>
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
 </head>
 <body>
+  <nav class="site-nav" aria-label="Site navigation">
+    <div class="site-links">
+      <button class="site-link" id="about" type="button" aria-haspopup="dialog">About</button>
+      <a class="site-link" href="https://github.com/ashesh808/cs269-evalgen" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+    <div class="theme-switch" role="group" aria-label="Color theme">
+      <button type="button" data-theme-choice="dark" aria-pressed="true">Dark</button>
+      <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    </div>
+  </nav>
+
   <header class="hero">
     <h1><img class="logo" src="logo.svg" alt="">Evalfinity</h1>
     <h2 id="mode-subtitle">Judge drafts until your criteria settle</h2>
@@ -34,6 +52,16 @@
 
   <div class="status" id="status"></div>
   <main id="view" class="view"></main>
+
+  <dialog id="about-dialog" class="dialog" aria-labelledby="about-title" aria-describedby="about-overview">
+    <div class="dialog-head">
+      <h2 class="box-title" id="about-title">About Evalfinity</h2>
+      <button class="icon-btn" data-close type="button" title="Close" aria-label="Close"></button>
+    </div>
+    <div class="dialog-body">
+      <p id="about-overview">Evalfinity learns what you want from examples you rate. In Design Loop, your ratings help it infer criteria and refine the next batch of drafts. In Decision Loop, you rate proposed actions in simulated scenarios, and Evalfinity turns those judgments into a policy you can review.</p>
+    </div>
+  </dialog>
 
   <dialog id="table-dialog" class="dialog wide">
     <div class="dialog-head">
@@ -64,7 +92,7 @@
   </dialog>
 
   <dialog id="task-setup-dialog" class="dialog" aria-labelledby="task-setup-title">
-    <form method="dialog" id="task-setup-form">
+    <form method="dialog" id="task-setup-form" novalidate>
       <div class="dialog-head">
         <span class="box-title" id="task-setup-title">Task setup</span>
         <button class="icon-btn" data-close type="button" title="Close" aria-label="Close"></button>
@@ -89,16 +117,16 @@
             <button class="btn ghost" id="add-task-source" type="button">Add source</button>
           </div>
           <p class="muted small" id="task-sources-help">Scenarios simulate only the fields you list. Separate field names with commas.</p>
-          <p class="muted small" id="task-sources-empty" hidden>The agent uses your request and supplied facts.</p>
+          <p class="muted small" id="task-sources-empty" hidden>The agent uses the information in your request.</p>
           <div class="task-input-rows" id="task-sources"></div>
         </section>
-        <section class="task-inputs" aria-labelledby="task-facts-title">
+        <section class="task-inputs" aria-labelledby="task-actions-title">
           <div class="task-inputs-head">
-            <h3 id="task-facts-title">Facts you provide</h3>
-            <button class="btn ghost" id="add-task-fact" type="button">Add fact</button>
+            <h3 id="task-actions-title">Available actions</h3>
+            <button class="btn ghost" id="add-task-action" type="button">Add action</button>
           </div>
-          <p class="muted small">These stay fixed across scenarios.</p>
-          <div class="task-input-rows" id="task-facts"></div>
+          <p class="muted small">List up to eight actions the agent can propose. With an empty list, it infers actions from your request.</p>
+          <div class="task-input-rows" id="task-actions"></div>
         </section>
         <p class="task-setup-status muted small" id="task-setup-status" hidden>Edits apply when you start a new run.</p>
       </div>
@@ -137,7 +165,7 @@
     </form>
   </dialog>
 
-  <footer class="site-foot">Site's logo designed by Evalfinity</footer>
+  <footer class="site-foot">Logo generated in Design Loop</footer>
 
   <div class="toast" id="toast" role="status"></div>
   <noscript><p class="note">Evalfinity needs JavaScript.</p></noscript>

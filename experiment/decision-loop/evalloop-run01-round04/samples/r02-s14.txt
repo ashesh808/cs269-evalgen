@@ -1,0 +1,10 @@
+Situation:
+Unidentified caller during sleep
+
+Caller identity: No caller ID (source: Phone)
+repeated calls: First call (source: Phone)
+
+Unknown: The phone cannot tell whether the caller needs an immediate answer.
+
+Decision:
+Silence the call.: Keep this call from ringing.

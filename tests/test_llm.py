@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from openai.types.chat import ChatCompletion
 
-from evalfinity.config import LLMConfig, Provider
+from evalfinity.config import GPT_62_SOL, LLMConfig, Provider
 from evalfinity.gateway import GatewayCatalogError, GatewayModel
 from evalfinity.llm import LLMClient, Message, style_body
 
@@ -16,6 +16,49 @@ def test_style_body_toggles_thinking_per_server() -> None:
     assert style_body("openrouter", True)["reasoning"] == {"enabled": True}
     assert style_body("openrouter", False)["reasoning"] == {"effort": "minimal", "exclude": True}
     assert style_body("openai", False) == {}
+
+
+@pytest.mark.parametrize("style", ["openrouter", "gateway"])
+def test_gpt_62_sol_uses_low_reasoning_and_omits_temperature(style: str) -> None:
+    client = LLMClient(LLMConfig(provider=Provider(style=style)))
+    reply = ChatCompletion.model_validate(
+        {
+            "id": "reply",
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "index": 0,
+                    "message": {"role": "assistant", "content": "draft"},
+                }
+            ],
+            "created": 0,
+            "model": GPT_62_SOL,
+            "object": "chat.completion",
+        }
+    )
+    create = AsyncMock(return_value=reply)
+    unavailable = AsyncMock(side_effect=GatewayCatalogError("temporarily unavailable"))
+    with (
+        patch.object(client._client.chat.completions, "create", create),
+        patch("evalfinity.llm.gateway_models", unavailable),
+    ):
+        result = asyncio.run(
+            client.chat(
+                [],
+                role="draft",
+                model=GPT_62_SOL,
+                thinking=False,
+                temperature=0.9,
+                max_tokens=64,
+                concurrency=1,
+            )
+        )
+
+    assert result == "draft"
+    assert create.await_args is not None
+    request = create.await_args.kwargs
+    assert request["extra_body"]["reasoning"]["effort"] == "low"
+    assert "temperature" not in request
 
 
 def test_client_takes_the_configured_provider() -> None:
@@ -71,6 +114,14 @@ def test_retries_completion_with_no_choices() -> None:
         ("zai/glm-5.3-flash", ("low", "high", "max"), False, True, {"effort": "low"}, 0),
         ("openai/gpt-5.4-mini", ("none", "medium"), True, True, {"effort": "medium"}, None),
         ("openai/gpt-6-astra", ("low", "medium"), False, False, {"effort": "low"}, None),
+        (
+            GPT_62_SOL,
+            ("low", "medium", "high", "xhigh", "max"),
+            False,
+            False,
+            {"effort": "low"},
+            None,
+        ),
         ("alibaba/qwen-3-14b", (), True, True, {"enabled": True}, 0),
         ("alibaba/qwen-3-14b", (), True, False, {"enabled": False}, 0),
         ("anthropic/claude-sonnet-5", ("none", "medium"), True, False, {"effort": "none"}, None),

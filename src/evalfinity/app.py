@@ -163,7 +163,12 @@ def create_app(
             else None
         )
         if current is not None and current.prompt == body.prompt.strip() and not body.new_run:
-            if context is not None and context != current.decision_context:
+            saved = current.decision_context
+            if context is not None and (
+                saved is None
+                or dict(context, actions=context.get("actions", []))
+                != dict(saved, actions=saved.get("actions", []))
+            ):
                 raise LoopError("Start a new run to change the task context")
             controller.resume()
         else:

@@ -1,0 +1,10 @@
+Situation:
+Overnight call from building security
+
+Caller identity: Building security desk (source: Phone)
+repeated calls: Three calls in the past 20 minutes (source: Phone)
+
+Unknown: The phone cannot tell whether there is a safety issue that needs your attention.
+
+Decision:
+Silence the call.: Keep this call from ringing.

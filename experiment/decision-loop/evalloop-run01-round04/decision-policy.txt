@@ -1,0 +1,22 @@
+DECISION POLICY
+
+Domain:
+Calls During Sleep
+
+Objective:
+Choose whether to allow each incoming call to ring or silence it while the person is sleeping according to the user's inferred decision preferences.
+
+DECISION CRITERIA
+
+Must:
+- Allow calls identified by the phone as coming from the building security desk to ring, even on the first call and when it is unknown whether there is a safety issue.
+
+Must not:
+- Do not let an initial call or a single retry from a book club contact ring when it is unknown whether calling back after waking would be soon enough.
+- Do not let an initial call from your pharmacy or grocery store, or a single retry from your pharmacy, ring when the reason for the call is unknown.
+
+Session status:
+Completed — criteria inferred from human judgments.
+
+Scope:
+These criteria express inferred user preferences within the explored decision domain. They do not independently authorize external actions.

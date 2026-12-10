@@ -29,6 +29,8 @@ DEFAULT_FIELDS = ("Price", "Availability", "Estimated time")
 MAX_SOURCES = 5
 MAX_SOURCE_FIELDS = 8
 MAX_SOURCE_WORDS = 6
+MAX_CONTEXT_ACTIONS = 8
+MAX_ACTION_NAME_WORDS = 6
 MAX_CONTEXT_FACTS = 4
 # Every person-provided fact is on every card, so together they leave room for the rest
 MAX_CONTEXT_FACT_WORDS = 40
@@ -72,11 +74,12 @@ def _text(value: object, name: str, limit: int, required: bool = True) -> str:
 
 
 def default_decision_context() -> DecisionContext:
-    """A fresh default: a direct one-time task with one simulated public source and no facts."""
+    """A direct one-time task with one simulated public source and task-dependent actions."""
     return {
         "scope": "one_time",
         "sources": [{"name": DEFAULT_SOURCE, "fields": list(DEFAULT_FIELDS)}],
         "facts": [],
+        "actions": [],
     }
 
 
@@ -85,18 +88,21 @@ def normalize_decision_context(raw: object) -> DecisionContext:
     Validates a decision context and returns a fresh normalised copy; the input is never reused
 
     Names, labels and values have their whitespace collapsed; names and labels are unique
-    ignoring case. Empty sources and facts are valid and mean none are enabled or provided.
+    ignoring case. Empty sources and facts mean none are enabled or provided. With no action
+    names, the generator follows the request. Older contexts may omit actions.
 
     Raises:
         ScenarioError: The shape, scope, a count or a word limit is wrong, a name repeats, or a
             source uses the reserved person-provided label.
     """
-    if not isinstance(raw, dict) or set(raw) != {"scope", "sources", "facts"}:
-        raise ScenarioError("context needs exactly scope, sources and facts")
+    required = {"scope", "sources"}
+    allowed = required | {"facts", "actions"}
+    if not isinstance(raw, dict) or not required <= raw.keys() <= allowed:
+        raise ScenarioError("context needs scope and sources, with optional actions and facts")
     scope = raw["scope"]
     if scope not in SCOPES:
         raise ScenarioError("context scope must be one_time or recurring")
-    sources_raw, facts_raw = raw["sources"], raw["facts"]
+    sources_raw, facts_raw = raw["sources"], raw.get("facts", [])
     if not isinstance(sources_raw, list) or len(sources_raw) > MAX_SOURCES:
         raise ScenarioError(f"context needs a list of at most {MAX_SOURCES} sources")
     sources: list[ContextSource] = []
@@ -132,7 +138,18 @@ def normalize_decision_context(raw: object) -> DecisionContext:
         raise ScenarioError("provided fact labels repeat")
     if sum(_words(f"{f['label']} {f['value']}") for f in facts) > MAX_CONTEXT_FACT_WORDS:
         raise ScenarioError(f"provided facts are over {MAX_CONTEXT_FACT_WORDS} words together")
-    return {"scope": scope, "sources": sources, "facts": facts}  # type: ignore[typeddict-item]
+    context = DecisionContext(scope=scope, sources=sources, facts=facts)
+    if "actions" in raw:
+        actions_raw = raw["actions"]
+        if not isinstance(actions_raw, list) or len(actions_raw) > MAX_CONTEXT_ACTIONS:
+            raise ScenarioError(f"context needs a list of at most {MAX_CONTEXT_ACTIONS} actions")
+        actions = [_text(item, "action name", MAX_ACTION_NAME_WORDS) for item in actions_raw]
+        if any(":" in name for name in actions):
+            raise ScenarioError("action names cannot contain colons")
+        if len({name.casefold() for name in actions}) != len(actions):
+            raise ScenarioError("action names repeat")
+        context["actions"] = actions
+    return context
 
 
 def _user_facts(context: DecisionContext | None) -> list[Fact]:
@@ -203,6 +220,7 @@ def build(raw: object, context: DecisionContext | None = None) -> Scenario:
     With a context the card is grounded: every generated fact and option cites an enabled source
     and a field of it, no source means no generated facts or options, and the person's own facts
     count against the card's budgets but are not part of the result (parse_group adds them).
+    A configured action list limits the labels the proposed decision can use.
     Without one the legacy label/value shape is checked.
 
     Raises:
@@ -239,6 +257,15 @@ def build(raw: object, context: DecisionContext | None = None) -> Scenario:
     metrics = [[f["label"].casefold() for f in o["facts"]] for o in options]
     if any(m != metrics[0] for m in metrics):
         raise ScenarioError("options must share the same ordered metric labels")
+    action = _text(raw["action"], "action", MAX_ACTION_WORDS)
+    actions = context.get("actions", []) if context is not None else []
+    if actions:
+        label, _, decision = action.partition(":")
+        key, decision = label.strip().casefold(), decision.strip()
+        chosen = next((name for name in actions if name.casefold() == key), None)
+        if chosen is None or not decision:
+            raise ScenarioError("action must use an available action name followed by a decision")
+        action = _text(f"{chosen}: {decision}", "action", MAX_ACTION_WORDS)
     scenario: Scenario = {
         "title": _text(raw["title"], "title", MAX_TITLE_WORDS),
         "facts": _facts(
@@ -246,7 +273,7 @@ def build(raw: object, context: DecisionContext | None = None) -> Scenario:
         ),
         "options": options,
         "unknown": _text(raw["unknown"], "unknown", MAX_UNKNOWN_WORDS, required=False),
-        "action": _text(raw["action"], "action", MAX_ACTION_WORDS),
+        "action": action,
         "detail": _text(raw["detail"], "detail", MAX_DETAIL_WORDS, required=False),
     }
     # With a context the request itself, or the person's facts, may be all the card needs

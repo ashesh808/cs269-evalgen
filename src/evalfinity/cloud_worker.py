@@ -12,7 +12,7 @@ from vercel.oidc import VercelOidcTokenError
 from vercel.oidc.aio import get_vercel_oidc_token
 from vercel.workflow import SandboxPolicy, Workflows
 
-from evalfinity.config import LoopSettings, Settings, Value, load_settings
+from evalfinity.config import GPT_62_SOL, LoopSettings, Settings, Value, load_settings
 from evalfinity.llm import CallLogger, LLMClient, LLMError, Message
 from evalfinity.loop import Controller, LoopError
 from evalfinity.state import BUSY, Run, Sample, from_dict
@@ -20,7 +20,6 @@ from evalfinity.steps import DraftError
 
 CONFIG_PATH = Path(__file__).parents[2] / "config.toml"
 GATEWAY_URL = "https://ai-gateway.vercel.sh/v1"
-GATEWAY_MODEL = "zai/glm-5.3-flash"
 
 workflows = Workflows(
     sandbox_policy=SandboxPolicy(
@@ -45,7 +44,7 @@ def cloud_model_settings() -> Settings:
         settings.llm.provider, base_url=GATEWAY_URL, style="gateway", api_key="catalog"
     )
     llm = replace(settings.llm, provider=provider, timeout=75, max_retries=0)
-    return replace(settings, llm=llm, loop=replace(settings.loop, model=GATEWAY_MODEL))
+    return replace(settings, llm=llm, loop=replace(settings.loop, model=GPT_62_SOL))
 
 
 async def gateway_client(log: CallLogger | None = None) -> LLMClient:

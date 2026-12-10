@@ -80,10 +80,12 @@ ONE_TIME_ASPECTS: tuple[str, ...] = (
 
 
 def rotation(context: DecisionContext | None, spot: int) -> tuple[str, str]:
-    """The aspect and the kind of decision a family explores, by scope; legacy runs as before."""
-    if context is not None and context["scope"] == "one_time":
-        return ONE_TIME_ASPECTS[spot % len(ONE_TIME_ASPECTS)], ""
-    return ASPECTS[spot % len(ASPECTS)], DECISION_KINDS[spot % len(DECISION_KINDS)]
+    """The aspect and available action a family explores, with defaults for each scope."""
+    one_time = context is not None and context["scope"] == "one_time"
+    aspects = ONE_TIME_ASPECTS if one_time else ASPECTS
+    configured = context.get("actions") if context is not None else None
+    actions = configured or (("",) if one_time else DECISION_KINDS)
+    return aspects[spot % len(aspects)], actions[spot % len(actions)]
 
 
 class DraftError(RuntimeError):
@@ -258,9 +260,9 @@ async def generate_scenarios(
         size: Cards in the family, the baseline included; 1 asks for no variants.
         spot: Rotates which aspect and decision kind this family explores.
         round_: The round, which sets how rich the baseline's context may be.
-        context: The run's scope, enabled sources and facts the person provided. None is a legacy
-            run: ungrounded cards and the old rotation. Otherwise every generated fact and option
-            must cite an enabled source, and the person's facts are added by the server.
+        context: The run's scope, enabled sources, available actions and any provided facts.
+            None gives legacy cards. Every generated fact and option must cite an enabled source
+            when configured, and each proposal must use an available action when specified.
         feedback: Fixes for families this round rejected, from scenario_feedback; the reply is
             validated exactly as strictly either way.
 
@@ -413,7 +415,7 @@ async def starter_criteria(
         chat: The LLM client.
         prompt: The task the person gave.
         s: The criteria inference role's settings.
-        context: The run's scope, sources and provided facts, None for legacy runs.
+        context: The run's scope, sources, available actions and any provided facts.
 
     Returns:
         The domain and the objective, each '' when the reply gave none that fits on a line,
@@ -483,7 +485,7 @@ async def propose(
         level: coarse asks what kind of design is wanted, fine asks which details.
         banned: Criteria a positive still in the evidence breaks, never to be proposed again.
         mode: design, or decision to propose from agreed and disagreed decisions.
-        context: A Decision run's scope, sources and provided facts, None for legacy runs.
+        context: A Decision run's scope, sources, available actions and any provided facts.
 
     Returns:
         Up to num_new_criteria (kind, text) pairs, possibly none.

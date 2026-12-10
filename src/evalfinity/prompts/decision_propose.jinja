@@ -17,6 +17,9 @@ This is a direct one-time task, not an ongoing duty: do not write criteria that 
 The person opted into this recurring delegation, so the request's own trigger and frequency apply; criteria may cover whether to act on an occasion.
 {%- endif %}
 Every fact on a card is a hypothetical reading of the field of the source named in "(source: ...)", or a fact "{{ user_source }}" gave. The simulation gives the agent no real access: do not write criteria that assume the agent can read, check or do anything beyond those sources, and treat anything a card lists as unknown as unknown, never as available.
+{%- if context.get("actions") %}
+The person set these available actions: {{ context.actions | tojson }}. Infer preferences for when and how to choose among them from the ratings.
+{%- endif %}
 {%- endif %}
 
 They rated each hypothetical decision below as STRONGLY DISAGREE, DISAGREE, AGREE or STRONGLY AGREE, without saying why.

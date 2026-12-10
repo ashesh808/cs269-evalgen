@@ -11,6 +11,9 @@ An autonomous agent was explicitly delegated this recurring responsibility:
 </domain>
 {%- if context is not none %}
 Facts marked "(source: ...)" are hypothetical readings of that source; anything listed as unknown is not known to the agent.
+{%- if context.get("actions") %}
+A decision starts with the configured action name followed by a colon and what the agent would do in that situation. Consider both when judging the decision.
+{%- endif %}
 {%- endif %}
 
 Several hypothetical decisions follow, each introduced by its id, with its situation and the agent's decision.

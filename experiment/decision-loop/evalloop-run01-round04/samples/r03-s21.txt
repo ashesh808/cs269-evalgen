@@ -1,0 +1,10 @@
+Situation:
+Call from a book club contact
+
+contact category: Book club contact (source: Phone)
+repeated calls: Second call in half an hour (source: Phone)
+
+Unknown: It’s unknown whether a callback after waking would be soon enough.
+
+Decision:
+Allow the call to ring: Let this call ring.

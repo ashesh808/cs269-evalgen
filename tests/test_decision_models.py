@@ -4,7 +4,16 @@ from pathlib import Path
 
 import pytest
 
+from evalfinity.cloud_worker import cloud_model_settings
 from evalfinity.config import DecisionRole, LoopSettings, coerce, describe, load_settings, resolve
+
+
+def test_local_and_hosted_runs_share_the_default_model() -> None:
+    config = Path(__file__).parents[1] / "config.toml"
+    for settings in (LoopSettings(), load_settings(config).loop, cloud_model_settings().loop):
+        assert settings.model == "openai/gpt-6.2-sol"
+        for role in ("scenario", "inference", "evaluation"):
+            assert settings.for_decision_role(role).model == settings.model
 
 
 @pytest.mark.parametrize("role", ["scenario", "inference", "evaluation"])

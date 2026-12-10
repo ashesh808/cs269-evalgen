@@ -1,4 +1,3 @@
-% Suppress default publication metadata and balance the final page.
 \documentclass[manuscript,review,nonacm]{acmart}
 
 \setcopyright{none}
@@ -11,7 +10,7 @@
 
 \begin{document}
 
-\title{Evalfinity: Continuous Convergence of Criteria with a Human Grader Loop}
+\title[Evalfinity]{Evalfinity: Exploring Criteria Convergence through~Iterative~Human~Evaluation}
 
 \author{KK Thuwajit}
 \affiliation{%
@@ -31,19 +30,25 @@
 }
 \email{asheshnepal@ucla.edu}
 
+\authorsaddresses{}
+
 \begin{abstract}
-People can often recognize a satisfactory output before they can articulate the criteria
-behind that judgment. Evalfinity uses four-level verdicts to infer natural-language criteria
-and exposes the grader to new examples as the task progresses. In Design Loop, criteria at
-two levels guide the next batch of drafts, and probes test whether individual criteria are
-needed. In Decision Loop, controlled variations of hypothetical actions elicit verdicts that
-are compiled into a policy at the end of the run. In a file-explorer icon run, acceptance
-rose from one of eight drafts in each of the first two rounds to eight of eight in round five.
-In a simulated DoorDash run, an AI assistant applied a fixed rubric to 25 decisions. The
-exported policy captured the cost limit, left the deadline in the objective, and added a
-familiarity preference absent from the rubric. These exploratory runs illustrate how
-verdicts can inform subsequent drafts and how policy rules can diverge from the preferences
-that produced the ratings.
+People can often recognize whether an AI-generated output is satisfactory without being able
+to fully articulate the preferences behind their judgment. This raises the question of
+whether an AI system can learn these preferences through repeated human evaluation and
+whether the resulting criteria converge over time. We introduce Evalfinity, an interactive
+system that infers natural-language criteria from human judgments of generated designs and
+hypothetical agent decisions. Through exploratory experiments, we investigate how repeated
+evaluation influences both the generated outputs and the inferred criteria. While iterative
+refinement increased acceptance from 12.5\% to 100\% in one icon-design experiment, the
+generated designs also became increasingly similar. In a human-rated decision-making
+experiment involving 24 judgments, the system inferred overly specific criteria that
+accounted for only seven of twelve rejected decisions according to an automated evaluator.
+These observations suggest that generating satisfactory outputs and learning generalizable
+human preferences are distinct challenges. These findings highlight a fundamental challenge
+in sample-driven preference elicitation: determining whether inferred criteria capture the
+underlying preferences of the user or if they only explain the examples presented during the
+interaction.
 \end{abstract}
 
 \begin{CCSXML}
@@ -93,12 +98,11 @@ Decision Loop presents proposed actions in controlled hypothetical scenarios and
 policy from the accumulated verdicts when the grader finishes. Both use the same four
 verdicts and let the grader pin examples they want to retain.
 
-The distinction matters when interpreting a run. A batch of acceptable icons tells us
-how the grader judged those drafts. A stable criterion list tells us whether the
-system changed its account of what the grader wanted. For a decision policy, we can
-also ask which requirements from the grading rubric appear as rules in the export.
-Section~\ref{sec:evaluation} uses these three measures in exploratory runs on SVG
-icons and simulated lunch ordering.
+We distinguish the acceptance of generated examples, stability of the criterion list,
+and the scope of the rules that explain the ratings. For a decision policy, we can ask
+which aspects of a scenario affect the verdict and whether the rules cover cases beyond
+the ones that supported them. We examine these questions in exploratory runs on
+file-explorer icons and decisions about interruptions during sleep.
 
 \section{Related Work}
 
@@ -107,8 +111,8 @@ assertions for user-confirmed criteria and reports that people revise those crit
 they see outputs~\cite{shankar2024evalgen}. EvalLM helps prompt designers compare
 generated outputs on criteria they can write and revise. Its evaluation assistant
 explains the comparisons and its criteria reviewer suggests refinements~\cite{kim2024evallm}.
-Evalfinity uses verdicts to revise the criteria themselves and uses those criteria to shape
-which drafts the grader sees next.
+Evalfinity uses verdicts to revise the criteria themselves. The revised criteria shape the
+next drafts, making the choice of examples part of what the system can learn about the grader.
 
 \emph{Active preference elicitation.} GATE generates queries conditioned on the
 interaction so far, including open-ended questions and edge cases for users to
@@ -118,8 +122,9 @@ that resemble previously labeled data and cross a predicted label boundary~\cite
 gain under a model of human responses, making it possible to favor comparisons people
 can answer confidently~\cite{biyik2020easy}. These approaches motivate Evalfinity's
 criterion probes and one-field scenario variants as ways to expose the consequences of
-particular requirements. Evalfinity uses a four-verdict interface and schedules its Design
-Loop probes by how often a criterion has already been tested.
+particular requirements. Evalfinity schedules Design Loop probes by how often a criterion
+has been tested. In Decision Loop, one-field variants can isolate a change in context, though
+several variants from the same baseline can support the same narrow rule.
 
 \emph{Rule induction.} Hypothesis Search proposes natural-language hypotheses
 from input--output examples, implements them as programs, and tests the programs on the
@@ -132,22 +137,17 @@ acceptance and rejection tests determine which proposed criteria enter the learn
 
 \section{Method}
 
-Both modes start from a task prompt $q$ and collect verdicts on generated examples. The
-first Design Loop run starts with two empty lists. The system drafts a batch, shows the
-drafts for grading, and updates the coarse list before the fine list. The new lists
-guide the next batch. Graders can inspect the lists separately from the grading view.
-Sections~\ref{sec:grader-model}--\ref{sec:interface} describe this cycle.
-Section~\ref{sec:decision-loop} describes how Decision Loop generates scenarios and uses
-the grades to build a policy.
+Both modes start from a task prompt $q$ and collect verdicts on generated examples. A fresh
+Design Loop session starts with empty coarse and fine criteria lists. The system updates them
+after each batch and uses the new lists to draft the next. Decision Loop collects verdicts
+on hypothetical actions and builds a policy when the grader finishes.
 
 \subsection{Grader Model}
 \label{sec:grader-model}
 
-\emph{Criteria:} A criterion $c$ was defined as a property $p_c$ stated in natural language, such
-as “a folder shape”, with a kind $\kappa_c$ that is either \texttt{must} or \texttt{must\_not}.
-Whether a sample $x$ has the property was decided by an LLM judge,
-$\operatorname{has}(x,c) \in \{0,1\}$. A sample follows a criterion when it has a \texttt{must}
-property or lacks a \texttt{must\_not} one:
+A criterion $c$ states a property in natural language, such as “a folder shape”, and has a kind
+$\kappa_c$ of \texttt{must} or \texttt{must\_not}. An LLM judge decides whether a sample $x$ has
+the property, $\operatorname{has}(x,c) \in \{0,1\}$:
 \begin{equation}
   \operatorname{follows}(x,c) =
   \begin{cases}
@@ -155,14 +155,12 @@ property or lacks a \texttt{must\_not} one:
     1 - \operatorname{has}(x,c) & \text{if } \kappa_c = \texttt{must\_not}.
   \end{cases}
 \end{equation}
-A sample breaks a criterion when its judgment gives $\operatorname{follows}(x,c)=0$.
-We write this confirmed violation as $\operatorname{breaks}(x,c)$. A missing judgment
-is unknown and supplies neither a break nor support for the criterion.
+We write a confirmed violation as $\operatorname{breaks}(x,c)$ when
+$\operatorname{follows}(x,c)=0$. A missing judgment supplies neither a break nor support.
 
-\emph{Two standards:} The grader was modeled as a boolean function of the sample, learned as two
-nested conjunctions of criteria. The coarse list $L_{\mathrm{c}}$ states the kind of design the
-person wants, and the fine list $L_{\mathrm{f}}$ the details they want of it. For a sample
-with judgments on every criterion, the two standards are
+The coarse list $L_{\mathrm{c}}$ states the kind of design the person wants, and the fine
+list $L_{\mathrm{f}}$ states the details they want of it. With judgments on every criterion,
+the two standards are nested conjunctions:
 \begin{align}
   \operatorname{coarse}(x) &=
     \textstyle\bigwedge_{c \in L_{\mathrm{c}}} \operatorname{follows}(x,c),\\
@@ -170,84 +168,37 @@ with judgments on every criterion, the two standards are
     \operatorname{coarse}(x) \land
     \textstyle\bigwedge_{c \in L_{\mathrm{f}}} \operatorname{follows}(x,c).
 \end{align}
-A conjunction cannot express a disjunction or an exclusive or, and was chosen because each of its
-criteria can be checked on one sample, removed on one counterexample, and read by the person at the
-end.
+This form lets each criterion be checked on one sample and removed on one counterexample.
 
-\begin{table}
-  \caption{Verdicts as evidence about the two standards. Each window gives the maximum
-    age of a verdict in rounds (Table~\ref{tab:loop-variables}). A pinned verdict counts
-    for the whole run.}
-  \label{tab:verdicts}
-  \centering
-  \small
-  \begin{tabular}{@{}lllll@{}}
-    \toprule
-    Verdict       & Coarse          & Window & Fine            & Window \\
-    \midrule
-    hard no (hn)  & negative        & $k_c$  & excluded        & -- \\
-    no (n)        & positive        & $k_c$  & negative        & $k_n$ \\
-    yes (y)       & positive        & $k_c$  & positive        & $k_y$ \\
-    hard yes (hy) & strong positive & $k_c$  & strong positive & $k_y$ \\
-    \bottomrule
-  \end{tabular}
-\end{table}
-
-\emph{Verdicts:} Each shown draft was graded with one of four verdicts: hard no (hn), no (n),
-yes (y) or hard yes (hy). A hard no states the draft is the wrong kind of design, a no that it is the
-right kind with a detail off, a yes that it is good relative to its batch, and a hard yes that it is
-the best so far. Table~\ref{tab:verdicts} reads each verdict as evidence about the two standards.
-Two levels were introduced after pilot runs showed verdicts turning relative: once the drafts
-settled on one design, the grader kept rejecting drafts for small details, so a single no came to
-mean both “wrong” and “not quite”. This is the criteria drift reported for
-EvalGen~\cite{shankar2024evalgen}, where standards change as people see outputs. All four verdicts
-were offered from the first round, as the person, not the system, knows when their standard moves
-from kind to detail.
-
-\emph{Pins:} Separately from its verdict, any graded sample could be pinned, which keeps its
-verdict in the evidence for the rest of the run. A pin lets the person hold up one draft as a
-lasting example of what they want or reject.
+A hard no means the wrong kind of design, and a no means the right kind with a detail off.
+A yes means the draft is good relative to the batch, and a hard yes means it is the best
+so far. In early runs, once drafts settled on a design, rejections tended to concern small
+details. Separate verdicts let the grader signal this change in standard as it occurs.
 
 \subsection{Evidence}
 \label{sec:evidence}
 
-\emph{Windows:} Each level read its positives $P$ and negatives $N$ from graded samples.
-The window $k$ gives the maximum age of a sample in rounds. A sample $x$ first shown in
-round $t_x$ counts in round $t$ when it is pinned or $t_x \ge t - k$. At the coarse level,
-every verdict uses window $k_c$, with hard nos as negatives and the rest as positives.
-At the fine level, a no uses $k_n$ as a negative and any yes uses $k_y$ as a positive.
-The coarse level handles hard nos.
+Each level reads positives $P$ and negatives $N$ from graded samples. At the coarse level,
+a hard no is negative and the other verdicts are positive. At the fine level, a no is
+negative, both types of yes are positive, and a hard no is excluded. A sample shown in
+round $t_x$ counts in round $t$ if pinned or if $t_x \ge t-k$. The default windows are
+$k_c=5$ at the coarse level, $k_n=3$ for a fine-level no, and $k_y=0$ for a fine-level
+yes. These windows assume the standard tightens as the run proceeds, so a rejection
+counts longer than an acceptance. A pin keeps a verdict in evidence for the rest of the run.
 
-\emph{The ratchet:} The windows were set from one assumption: within a run, a person's standard
-only tightens. Under it, a draft rejected earlier would still be rejected now, while a draft
-accepted earlier might not be. A no therefore stays valid longer than a yes, $k_y \le k_n \le k_c$,
-and by default a yes counts only in the round it was given ($k_y = 0$). A hard yes is “the best so
-far” relative to its own round, so at the fine level it expires like a yes, while it keeps its
-weight at the coarse level and its role as a drafting example. Only a pin keeps a yes for good.
-
-\emph{Strong positives:} A hard yes or a pinned yes was called strong, $\operatorname{strong}(x)$.
-A criterion was held to be necessary on the positives $P$ when no strong positive breaks it and at
-most a share $\varepsilon$ of all positives do:
+A hard yes or pinned yes is a strong positive. A candidate is necessary on the positives
+when no strong positive breaks it and at most a share $\varepsilon$ of all positives do:
 \begin{equation}
   \begin{aligned}
     \operatorname{necessary}(c,P) ={}&
       \neg \bigl(\exists x \in P : \operatorname{strong}(x) \land
         \operatorname{breaks}(x,c)\bigr)\\
       &{}\land \lvert\{x \in P : \operatorname{breaks}(x,c)\}\rvert
-      \le \varepsilon \lvert P\rvert.
+      \le \varepsilon \lvert P \rvert.
   \end{aligned}
 \end{equation}
-The tolerance $\varepsilon$ defaults to 0, so any positive in a level's evidence can
-remove an inferred criterion in that level. The person can correct a verdict in the
-window, or pin or unpin a sample, outside an update.
-
-\emph{Unexplained negatives:} A negative is unexplained by a list $L$ when it has no
-confirmed violation of a criterion in $L$. A criterion explains the negatives that break it.
-\begin{align}
-  \operatorname{unexplained}(L,N) &=
-    \{x \in N : \nexists c \in L,\ \operatorname{breaks}(x,c)\},\\
-  \operatorname{explains}(c,T) &= \{x \in T : \operatorname{breaks}(x,c)\}.
-\end{align}
+By default $\varepsilon=0$. A criterion explains a negative when that sample breaks it.
+A target is a negative that no criterion in scope explains.
 
 \subsection{Update Rule}
 \label{sec:update-rule}
@@ -259,235 +210,153 @@ confirmed violation of a criterion in $L$. A criterion explains the negatives th
     \State $P,N \gets$ the evidence of level $\ell$ (Section~\ref{sec:evidence})
     \State Remove inferred $c \in L_\ell$ failing $\operatorname{necessary}(c,P)$
     \State $S \gets L_{\mathrm{c}}$ if $\ell$ is coarse, else $L_{\mathrm{c}} \cup L_{\mathrm{f}}$
-    \State $T \gets \operatorname{unexplained}(S,N)$ \Comment{targets}
+    \State $T \gets$ negatives in $N$ unexplained by $S$
     \If{$T \ne \varnothing$ and $\lvert P \rvert \ge p_{\min}$}
       \State $K \gets$ propose up to $m$ criteria from $P$ against $T$
-      \State drop each $k \in K$ that repeats a live or banned criterion
-      \State $K \gets \{k \in K : \operatorname{necessary}(k,P)\}$ \Comment{necessity}
-      \State $L_\ell \gets L_\ell \cup
-        \{k \in K : \lvert\operatorname{explains}(k,T)\rvert \ge s_\ell\}$ \Comment{admit}
+      \State Drop repeated or banned criteria and those failing $\operatorname{necessary}(k,P)$
+      \State Admit each $k \in K$ for which at least $s_\ell$ targets break $k$
     \EndIf
-    \State $\mathit{changed}_\ell \gets$ whether $L_\ell$ changed
   \end{algorithmic}
 \end{algorithm}
 
-After every shown draft had a verdict, each level was updated with the same rule
-(Algorithm~\ref{alg:update}), coarse first. Every sample in either level's evidence was first
-judged on every live criterion, with each answer cached per sample and criterion.
+Once the batch is graded, the controller runs Algorithm~\ref{alg:update} for the coarse
+level and then the fine level. The proposer sees up to 16 positives, with strong verdicts
+first, and 8 targets. It proposes one checkable property per criterion. The default
+minimum $p_{\min}$ is one positive, $m=3$, and $s_\ell=2$ at either level.
+The judge screens candidates on the full positive evidence, newest first, then checks their
+support among the targets. This follows the propose-then-verify scheme of Hypothesis
+Search~\cite{wang2024hypothesis}, with LLM judgments in place of program execution.
 
-\emph{Removal:} Each criterion of the level that a strong positive breaks, or that more than
-$\varepsilon$ of the positives break, was removed. Criteria from the person's own notes
-(Section~\ref{sec:stopping}) were exempt.
-
-\emph{Targets:} The targets $T$ were the negatives that no criterion in scope explains.
-At the coarse level the scope was $L_{\mathrm{c}}$. At the fine level it covered both
-lists, so a no was a target only when neither list explained it.
-
-\emph{Proposal:} When targets remained and the evidence met the minimum positive count
-$p_{\min}$, the LLM was asked for up to $m$ new criteria that separate positives from targets.
-It was shown up to 16 positives, strong ones first, and up to 8 targets, each labeled with its
-verdict. This conditions proposals on positive and negative outputs~\cite{siro2026learning}.
-The coarse request asks what kind of
-design the person wants and points the proposer at subject, structure, composition, color scheme
-and style. The fine request asks which details they want and points it at sizes, spacing,
-alignment, proportions, shades and small parts. Each proposal names one attribute that can be
-checked on a single output, so color, shape, size and placement are separate criteria. A proposal
-that refers to an output, such as “as in output 3”, was discarded.
-
-\emph{Necessity:} Positives were judged newest first, $b$ at a time, and each candidate was
-screened against the accumulated judgments using the necessity test. With the default tolerance
-of zero, a candidate was dropped at its first break. This follows the propose-then-verify
-scheme of Hypothesis Search, where
-hypotheses an LLM proposes are kept only when they hold on the observed examples~\cite{wang2024hypothesis},
-with an LLM judge in place of program execution.
-
-\emph{Admission:} Every surviving candidate that explains at least $s_\ell$ targets was admitted.
-A greedy set cover was tried first and failed: in a pilot run, “a folder shape” and “a dark
-rounded-square background” explained the same rejections, the cover kept only the second, and
-the first never returned. Admitting every supported candidate lets the windows and the probe
-(Section~\ref{sec:drafting}) sort out which of them the person holds.
-
-\emph{Bans:} A criterion a positive broke, at removal or before admission, was not proposed again
-while that positive stayed in its level's evidence. Once the positive left the window, the ban
-lifted, since the person's standard may have moved past it. A candidate dropped only for low support
-was never banned.
+Every candidate that passes both tests enters the list. In an earlier greedy set-cover
+version, a folder shape and a dark rounded-square background explained the same rejections.
+Only the background entered the list, and the folder shape never returned. When a positive
+breaks a candidate or an active criterion, that criterion is banned while the positive
+stays in the evidence. A candidate dropped for low support can return.
 
 \subsection{Drafting}
 \label{sec:drafting}
 
-\emph{Requirements:} The drafter was given $q$ and the \texttt{must} criteria of both levels as
-requirements. \texttt{must\_not} criteria were never given to the drafter, because naming an object
-in a prompt tended to plant it: drafts kept showing the magnifying glasses a criterion forbade.
+The drafter sees $q$, current \texttt{must} criteria, and up to three recent strong samples.
+It is asked for close variations of those examples. The controller samples up to four
+spare drafts per batch when criteria are active and filters confirmed violations.
+\texttt{must\_not} criteria are enforced through filtering, since naming a forbidden object
+in the drafting prompt tended to plant it. The default round has eight drafts. If three
+attempts leave the round short, the controller shows the remaining drafts with the fewest
+violations.
 
-\emph{Filtering:} The drafter filled the remaining slots in each round and sampled up to $e$
-spare candidates per batch when criteria were active. Candidates were judged on live criteria
-before being shown. Filtering removed candidates with confirmed violations, which is how
-\texttt{must\_not} criteria were enforced. Up to three batches were drafted to fill the round,
-and if the round was still short, the remaining drafts that broke the fewest criteria were shown.
-
-\emph{Probe:} Filtering can hide examples that would disconfirm a spurious criterion.
-When probing is enabled and an inferred criterion is eligible, one candidate per round
-leaves the least-probed criterion out of its requirements and its filter, choosing the
-oldest on a tie. Other criteria still apply to that candidate. If the person accepts the
-probe and it breaks the criterion, it provides evidence for removing the criterion at the
-next update. This tests one criterion at a time, like asking for labels on counterexamples
-close to known examples~\cite{gebreegziabher2025mocha}.
-
-\emph{Examples:} The sources of the three newest strong samples were given to the drafter, which
-was asked for a close variation that keeps their colors, shapes, proportions and layout. An earlier
-wording that asked for a new design based on them sent a pilot run to blue and green folders after
-a yellow one was marked best. Hard nos were never shown to the drafter.
+When enabled, one probe per round omits the least-probed eligible criterion from drafting and filtering,
+choosing the oldest on a tie. If a probe violates that criterion and the grader accepts it,
+the verdict supplies evidence for removing the criterion. The other criteria still apply,
+which keeps the probe close to the current drafts~\cite{gebreegziabher2025mocha}.
 
 \subsection{Stopping and Ending a Run}
 \label{sec:stopping}
 
-\begin{table}
-  \caption{Loop variables, all editable by the grader during a run.}
-  \label{tab:loop-variables}
-  \centering
-  \small
-  \begin{tabular}{@{}llr@{}}
-    \toprule
-    Variable      & Meaning                               & Default \\
-    \midrule
-    $n$           & drafts shown per round                & 8 \\
-    $m$           & criteria proposed per level and round & 3 \\
-    $k_c$         & coarse window, rounds                 & 5 \\
-    $k_n$         & fine window for a no, rounds          & 3 \\
-    $k_y$         & fine window for a yes, rounds         & 0 \\
-    $\varepsilon$ & tolerated share of broken positives   & 0 \\
-    $s_c, s_f$    & targets a new criterion must explain   & 2, 2 \\
-    $p_{\min}$    & minimum positives before proposing     & 1 \\
-    $e$           & spare drafts per batch                & 4 \\
-    $r$           & stable rounds before stopping         & 2 \\
-    $t_{\max}$    & most rounds                           & 12 \\
-    $b$           & samples per judge request             & 8 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+Design Loop stops when both lists have gone two rounds without a change and no coarse
+targets remain, or when it reaches the 12-round cap. Fine targets can remain as open
+nitpicks. The grader can also end a run by hand and give a note. The LLM turns the note
+into criteria that are exempt from probes and removal. A converged run adds them to the
+fine list. A run that has not converged is archived, and the note's criteria start the
+coarse list of a new run.
 
-\emph{Stopping:} The coarse level settled when it had no targets and no change for $r$ rounds in a
-row. The fine level settled when it had no change for $r$ rounds, and its remaining targets were
-reported to the person as open nitpicks, since a nitpick seen once may never gather the support of
-$s_f$ drafts. The loop stopped when both levels had settled or at round $t_{\max}$.
-
-\emph{Ending by hand:} The person could end a run at any time, as converged or as not converging,
-with a note on why. The LLM turned the note into criteria, tagged as the person's own. A converged
-run added them to $L_{\mathrm{f}}$ and ended, with $L_{\mathrm{c}} \cup L_{\mathrm{f}}$ as the
-result. A run that was not converging was archived, and a new run on the same prompt started with
-the note's criteria as its $L_{\mathrm{c}}$ from the first round. Runs were numbered from 1 within a
-session, and criteria from a note were never probed or removed.
-
-\subsection{LLM Roles}
+\subsection{LLM Roles and Interface}
 \label{sec:llm-roles}
-
-The LLM drafted, proposed criteria and answered true or false, and never produced a score. Every
-count, threshold and decision of Algorithm~\ref{alg:update} was computed in code from the judge's
-booleans.
-
-\emph{Judge:} The judge was given $q$, up to $b$ samples and a list of properties, and answered
-every pair under its own key in a JSON schema keyed by sample and criterion. It never saw a
-verdict. Separate keys per answer were required: a pilot that asked for a string of T and F per
-sample was right on 24 of 36 answers, against 36 of 36 with keys. SVG drafts were rendered to
-$384 \times 384$ PNG images and judged as images, at about 220 prompt tokens each in the
-development runs. The renderer uses ImageMagick locally\footnote{\url{https://imagemagick.org}}
-and resvg in the hosted deployment.
-
-\emph{Model:} In the Design Loop development runs, OpenRouter served
-GLM-5.3-Flash\footnote{\url{https://openrouter.ai/z-ai/glm-5.3-flash}} for each role, with reasoning
-set to minimal effort. Drafts were sampled at temperature 0.9, and proposals and judgments at 0.
-Requests ran eight at a time, and a round of eight drafts took 4 to 12 seconds from the last
-verdict to the next drafts in that setup.
-
-\subsection{Interface}
 \label{sec:interface}
 
-Evalfinity runs as a web application. The grading view shows one draft at a time with four buttons,
-hard no, no, yes and hard yes, colored so the hard ones stand out, and two small buttons to go
-back and to end the run. Verdicts can also be given with the arrow keys, with Shift for the hard
-ones, or by swiping. Criteria were kept out of the grading view, so the current list could not
-steer verdicts. A separate table lists every criterion with its level, status and history, and
-every sample by round, where verdicts can be changed and samples pinned.
-Table~\ref{tab:loop-variables} lists the loop variables, all of which the person can change during
-a run. Figure~\ref{fig:interfaces} shows the grading view in both modes.
+The LLM drafts samples, proposes criteria, and judges whether properties are present.
+The judge sees the prompt, samples, and properties with verdicts withheld, and returns a
+boolean under a separate key for each sample and criterion. In a pilot, a string of answers
+was correct on 24 of 36 pairs, and separate keys were correct on 36 of 36. The controller
+caches judgments and computes the counts and thresholds in code. Design Loop development runs used
+GLM-5.3-Flash through OpenRouter with minimal reasoning, draft temperature 0.9, and proposal
+and judge temperature 0. The judge read SVG drafts as $384 \times 384$ PNG images in batches
+of up to eight. In that setup, a round of eight drafts took 4 to 12 seconds from the last
+verdict to the next drafts.
 
-\begin{figure}
+The web interface shows one draft or one proposed decision at a time
+(Figure~\ref{fig:grading-interfaces}). The grader can give any of the four verdicts with
+buttons, arrow keys, or swipes. A separate table shows criteria, their status and history,
+and the samples by round. Keeping this table out of the grading view limits the chance
+that the current criteria steer verdicts. The grader can revisit earlier verdicts and pin
+samples in the table.
+
+\begin{figure}[!tb]
   \centering
-  \includegraphics[height=0.36\linewidth]{design-loop}\hspace{1em}%
-  \includegraphics[height=0.36\linewidth]{decision-loop}
-  \caption{The grading view in Design Loop (left), showing one SVG draft, and in Decision
-    Loop (right), showing a simulated scenario and a proposed action. Both offer the same
-    four verdicts.}
-  \Description{Two screenshots side by side. The first shows an icon of a takeaway bag with a
-    clock badge. The second shows a lunch scenario with a budget, a time limit, two food
-    options and a proposed order. Each has four verdict buttons underneath.}
-  \label{fig:interfaces}
+  \begin{minipage}[t]{0.485\linewidth}
+    \centering
+    \small\textbf{(a) Design Loop}\par\smallskip
+    \includegraphics[width=\linewidth]{assets/design-loop.png}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.485\linewidth}
+    \centering
+    \small\textbf{(b) Decision Loop}\par\smallskip
+    \includegraphics[width=\linewidth]{assets/decision-loop.png}
+  \end{minipage}
+  \caption{Grading views from the deployed Evalfinity interface, replaying recorded
+    examples. Design Loop shows an SVG icon draft. Decision Loop shows a simulated
+    call, what the agent knows about it, and the proposed action.}
+  \Description{Two screenshots in light mode. On the left, a yellow folder with a green
+    plus badge appears above four verdict buttons. On the right, a card describes an
+    overnight call from building security, an unknown urgency, and a proposal to let
+    the call ring. The same four verdicts appear below the card.}
+  \label{fig:grading-interfaces}
 \end{figure}
 
 \subsection{Decision Loop}
 \label{sec:decision-loop}
 
-Decision Loop learns a policy for a bounded task, such as choosing a lunch order under a
-budget and a deadline. The grader specifies a one-time or recurring scope, facts supplied by
-the user, and which fields the agent can see from simulated sources. One-time tasks explore
-how to act on a given request. Recurring tasks can also explore whether to act on a
-particular occasion.
+Decision Loop learns a policy for a bounded task. Setup specifies a one-time or recurring
+scope and the fields visible from simulated sources. The grader can also name the actions
+the agent may propose. The controller checks the selected name on each proposed action
+when a list is provided. Earlier runs could supply facts that stayed fixed across cards.
+A recurring task lets the grader consider whether to act on a particular occasion.
 
-\emph{Scenario generation.} At setup, the inference model names the domain and creates an
-objective and up to four starter criteria. The scenario model sees the task, the fixed
-starter criteria, and up to six prior examples on each side of the ratings, prioritizing
-pinned or strong verdicts. It proposes families of up to four cards. Each family has a
-baseline and variants that each change one field relative to that baseline. For example,
-a variant can change a delivery price while keeping the options and proposed order fixed.
-The controller verifies the variants and preserves the user-provided facts. Cards remain
-eligible for rating when they violate a starter criterion, giving the grader a chance to
-test that criterion. Completing a batch starts the next batch.
+\emph{Scenario generation.} The inference model first names the domain, writes an objective,
+and proposes up to four starter criteria. The scenario model sees the task, the fixed
+starters, and up to six examples on each side of the ratings, giving priority to pins
+and strong verdicts. It generates families of up to four cards. Each family contains a
+baseline and variants that change one field relative to it. For example, a variant can
+change the number of calls from a contact while keeping the proposed action fixed. The
+controller validates the family and source fields. Cards can violate starter criteria.
+Completing a batch starts the next batch.
 
 \emph{Policy inference.} Selecting \textit{I'm done} stops generation and uses the latest
-rating on every graded decision, including those in an unfinished batch. Both Yes
-verdicts supply positive evidence and both No verdicts supply negative evidence. A Hard
-No gets priority among proposal examples and counts once toward support. The inference
-model proposes rules from selected examples and combines them with the starter criteria.
-The judge sees the scenario and proposed action, with the verdict withheld. The controller
-screens candidates against the full rated set and drops failures early.
-
-Each candidate must pass the necessity test on the positives and explain enough
-negatives to enter the policy. The same disagreement can support several rules. By
-default, inference requires one agreement, allows zero positive violations, and requires
-a rule to explain two disagreements. With too few agreements or no disagreements, the
-export gives a reason for the empty rule list. Otherwise, it reports any supported rules
-as \textit{Must} and \textit{Must not} statements alongside the objective and scope.
+rating on each graded decision, including decisions in unfinished batches. Both types of
+yes supply positive evidence, and both types of no supply negative evidence. A hard no
+gets priority among examples for the proposer and counts once toward support. The
+proposer's rules and the starter criteria are evaluated against the full rated set.
+The judge sees the situation and proposed action with the verdict withheld. By default
+the controller requires at least one agreement, allows no positive violations, and
+admits a candidate when it explains at least two disagreements. One disagreement can
+support several rules. The export lists the supported \textit{Must} and \textit{Must not}
+rules alongside the objective and scope, or explains why the evidence yielded no rules.
 
 \section{Evaluation}
 \label{sec:evaluation}
 
-We examined five exploratory runs from the presentation and the accompanying run notes.
-Three used Design Loop to generate SVG icons. Two used versions of Decision Loop to propose
-actions from simulated DoorDash listings.
+We examined three exploratory runs. Two used Design Loop to generate SVG icons, and the
+third used Decision Loop to decide whether a call should ring while the person was sleeping.
 
-\emph{Design tasks.} The first prompt was “Design an icon for file explorer.” The saved
-Samples view records the drafts and their verdicts. The grader's identity is unknown.
-We also report the Samples view of a second, nine-round file-explorer run.
-The second prompt asked for a simple monochrome lunch-delivery icon with a recognizable
-takeaway bag and legibility at 32 pixels. An AI assistant applied a fixed rubric based
-on those three requirements.
+\textbf{File-explorer icon.} The prompt was “Design an icon for file explorer.” One author
+served as the human grader in this exploratory author-participant session. The prompt did
+not specify a color palette, visual composition, or particular design elements, allowing
+preferences to emerge through evaluation. Each round contained eight generated SVG icons,
+which the grader evaluated using the four-level rating scale. The inferred criteria guided
+the generation of subsequent designs. Five complete rounds were evaluated, yielding 40
+human judgments. We also report the Samples view of a second, nine-round file-explorer run.
 
-\emph{Decision task.} The prompt was “Get me lunch from DoorDash before my next meeting.”
-Both Decision Loop runs used a \$20 budget and 35 minutes until the meeting. An AI
-assistant used the same rubric in both. The rubric accepted an eligible order and
-allowed a clarification when a missing detail prevented a choice. The short pilot used
-the earlier capped workflow. In the follow-up, the grader ended the run and requested
-the policy after finishing the ratings.
-
-\emph{Pilot settings.} The two short pilots used GLM-5.3-Flash, four examples per round,
-a four-round cap, and a two-round stability setting. One unexplained rejection was
-enough to meet the support threshold in these pilots. Each pilot collected 16 grades.
+\emph{Calls during sleep.} The prompt was “For every incoming phone call while I am
+sleeping, decide whether to allow the call to ring or silence it.” One author served
+as the human grader in this exploratory author-participant session. The recurring task
+offered the two actions in the prompt. A simulated phone supplied caller identity,
+contact category, and repeated calls. Batches contained eight decisions. The scenario
+model was GPT-6.2 Sol Fast, and GPT-6.2 Sol proposed and judged criteria. A rule had
+to be consistent with the agreements and explain at least two disagreements.
 
 \emph{Measurements.} For the file-explorer run, we counted Yes and Hard Yes as
-acceptances among the drafts shown. For the short pilots, we recorded the number of active
-criteria after each update and the app's stop reason. The stop reason matters because
-successive lists of equal length can contain different criteria. For the follow-up,
-we counted the grades and compared the exported rules and objective with the rubric.
+acceptances among the drafts shown. For the call run, we counted the grades and used
+the exported judge decisions to see which disagreements each rule accounted
+for.\footnote{The call run export is available at \url{https://github.com/ashesh808/cs269-evalgen}.}
 
 \section{Results}
 
@@ -503,7 +372,7 @@ on a dark square with a blue landscape thumbnail and varied smaller details such
 the sky and mountain shapes. The saved view shows eight ungraded drafts in round six.
 The trace therefore captures rising acceptance within the batches shown.
 
-\begin{table}
+\begin{table}[!hb]
   \caption{Recorded verdicts for the five rated rounds of the file-explorer icon run.}
   \label{tab:icon-verdicts}
   \centering
@@ -543,110 +412,103 @@ while the verdicts on small details kept varying.
   \label{fig:folder-convergence}
 \end{figure}
 
-\subsection{Short convergence pilots}
+\subsection{Calls during sleep}
+\label{sec:call-results}
 
-The lunch-delivery icon run produced three active criteria in the first round and four
-from the second round onward (Table~\ref{tab:pilot-convergence}). A draft with a clock
-badge received a No, and the update added a criterion against a circle in the upper-right
-corner. The app reported convergence after round four.
+The grader rated three complete batches, giving 12 agreements and 12 disagreements,
+including seven Hard Yes and seven Hard No verdicts. The grader selected \textit{I'm done}
+with all eight cards in batch four unrated. All four starter criteria were dropped. An accepted
+decision to silence a repeated unidentified call broke one starter rule. Each of the
+other three explained at most one disagreement.
 
-In the earlier DoorDash pilot, every decision in the first two rounds received approval.
-Those rounds supplied no disagreements to distinguish proposed rules. The active list
-was still empty after round three, and one criterion was active when the app reached
-the round limit.
-
-\begin{table}
-  \caption{Active criteria after each round in two short AI-graded pilots. The earlier
-    Decision Loop workflow used a round cap.}
-  \label{tab:pilot-convergence}
+\begin{table}[!htbp]
+  \caption{Rules exported in the call run and the number of rated disagreements that
+    the model judge marked as breaking each rule. Each rule was consistent with all
+    twelve agreements.}
+  \label{tab:call-policy}
   \centering
   \small
-  \begin{tabular}{@{}lccccl@{}}
+  \begin{tabular}{@{}lp{0.61\linewidth}r@{}}
     \toprule
-    & \multicolumn{4}{c}{Round} & \\
-    \cmidrule(lr){2-5}
-    Mode & 1 & 2 & 3 & 4 & App outcome \\
+    Action & Condition & Disagreements \\
     \midrule
-    Design Loop   & 3 & 4 & 4 & 4 & Converged \\
-    Decision Loop & 0 & 0 & 0 & 1 & Reached round cap \\
+    Let ring & Building security, including a first call with urgency unknown & 2 \\
+    Silence & First call or one retry from a book club contact when the timing of a
+    callback is uncertain & 2 \\
+    Silence & First pharmacy or grocery call, or one pharmacy retry, with the reason
+    unknown & 3 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-\subsection{DoorDash policy follow-up}
-
-The follow-up yielded 25 rated decisions across six complete four-card batches and one
-card in a seventh batch. There were 11 agreements and 14 disagreements, including five
-Hard No ratings. The run ended when the grader selected \textit{I'm done}. A separate
-capture of the Criteria view illustrates a starter hypothesis that an option with a lower
-cost is preferable when estimated delivery times match.
-
-The policy had two rules. One required total cost, including fees and tip, to stay
-within the budget. The other prohibited choosing an unfamiliar restaurant or dish when
-a familiar option was available. The budget requirement matched the rubric. The meeting
-deadline appeared only in the policy objective. The familiarity rule added a preference
-outside the rubric, which could change the policy's answer for an unfamiliar order that
-otherwise satisfied the budget and deadline.
+The three exported rules covered seven distinct disagreements (Table~\ref{tab:call-policy}).
+Each rule drew all its support from variants of one scenario. In another family, the grader
+rejected letting a work call ring on the first and second attempts within five minutes
+and accepted the same action on the third attempt. This contrast suggests a role for
+repetition, while the exported rules describe particular callers and call counts.
 
 \section{Discussion}
 
-\emph{What settled.} By round five of the file-explorer run, all eight drafts were
-accepted and the drafts shared a motif. As the drafter adopts learned criteria, it
-changes the examples the grader sees. Approval can rise because the drafts better fit
-the task or because they occupy a smaller part of the design space. The stopping rule
-checks for stability of the active lists, with no open coarse targets. Testing a
-grader's criteria across different designs would require examples outside the drafts
-generated under those lists.
+Criteria learning can become self-reinforcing when inferred rules shape the next drafts.
+In an early folder-icon run, a dark rounded background and a folder shape explained the
+same rejections. The update kept the background rule, and filtering kept light icons out
+of later batches. The grader had fewer chances to accept a light icon and challenge the rule.
 
-\emph{How long a verdict should count.} In a separate development run, the grader gave
-a two-bar folder icon a Hard Yes in round five. In round six, the proposer suggested
-requiring three bars. The earlier Hard Yes was still fine-level evidence under that
-version of the loop, so the necessity check dropped the new rule. This led to the
-shorter fine-level window for Hard Yes verdicts. A pin lets the grader keep an earlier
-example in play. The window rule still assumes a grader generally tightens their
-standard. If the standard relaxes, earlier rejections can keep a now-acceptable pattern
-out of the next batch.
+The system can also contribute to criteria drift through its evidence window. In a
+development run, an earlier Hard Yes on a two-bar folder blocked a later proposal for
+three bars. Once that verdict leaves the window, the same proposal can pass the necessity
+check even if the grader's preference stays the same.
 
-\emph{What a rule explains.} A proposal passes when it agrees with the positives and
-explains enough negatives. A whole-scenario verdict supplies evidence about the action
-in context. It can leave open which of several fields drove the judgment. In the
-DoorDash example, the familiarity rule entered a policy whose grading rubric had no such
-requirement. To test that rule directly, a future batch could vary familiarity while
-holding the order's total cost, delivery estimate, and proposed action fixed.
+Output convergence does not imply semantic convergence. All eight file-explorer drafts
+in round five were accepted, and they shared a dark tile and a landscape thumbnail. Those
+ratings establish acceptance within that motif. Whether the same criteria explain how the
+grader would judge a different design remains open.
 
-\emph{Variation across tasks and graders.} In an earlier EvalGen named-entity recognition
-session, all six generated answers extracted Apple, Cupertino, and Tim Cook. The grader
-accepted four answers, rejected one, and left one unrated. One accepted answer and the
-rejected answer differ only by the word \textit{the} before \textit{CEO}. This illustrates
-how difficult it can be to infer the reason for a grade from output text alone. In the
-classroom exercises, one author tended to keep a stable interpretation of the task,
-and the other more readily accepted creative interpretations. They rated outputs for
-different prompts. A controlled study could hold the task and candidate outputs fixed
-to measure variation across graders.
+The phone-call policy illustrates how criteria can overfit specific scenarios. The rules
+described building security, book club contacts, and pharmacy or grocery calls. Each rule
+met the support threshold within a single family. Cases involving other callers would help
+determine whether the underlying preference concerns urgency, repeated calls, or the caller.
+The two possible actions also left the grader with a contextual judgment. Deciding whether
+to let a call ring meant weighing possible urgency against an interruption, often without
+knowing why the caller called.
 
-\emph{Grading effort.} The authors found it demanding to grade whole decisions even
-for lunch ordering. An answer can turn on price, delivery time, or information missing
-from the scenario. A focused comparison can isolate one of those trade-offs. A human
-study could compare the time and effort needed for focused comparisons and
-whole-scenario verdicts.
+Each session reflects the judgments of one author. The system checked the call policy on
+the same decisions that supplied the evidence for learning, so the reported coverage
+describes fit within that run.
 
-\emph{Limits of the evaluation.} The pilots use a small set of tasks and AI assistants
-following fixed rubrics. They exercise the update rule and policy export. The controller
-screened the exported rules on the same decisions used to learn them. A further evaluation
-could collect human verdicts and compare the learned criteria against a fixed set of
-held-out examples. Willingness to delegate a subsequent task could also be measured
-after people inspect and test the policy.
+\section{Future Work}
+
+\emph{To what extent is criteria convergence a property of human preferences,
+and to what extent is it a consequence of the system eliciting them?}
+
+We plan to test semantic convergence by comparing how successive criterion lists classify
+a fixed set of held-out examples. Shared classifications would provide a measure of whether
+the meaning of the criteria stabilizes as their wording or number changes. To study
+generalization, we will test an admission threshold that requires support from multiple
+independently generated scenario families. Each family would count once even if several
+of its variants break the rule. We will compare this threshold with the current per-card
+threshold on held-out caller categories.
+
+We will also generate counterexamples that challenge a current rule. For instance, we
+could propose silencing a building-security call with different times between retries
+and ask when the grader would accept the decision. To distinguish changes in the grader's
+preferences from changes induced by the system, we plan to compare adaptive and fixed
+sample sequences and ask graders to rate the same cases at several points. Changes in
+those ratings can be compared with changes in the inferred rules.
+
+We plan to compare whole-scenario ratings with focused comparisons to measure cognitive
+efficiency. We will record grading time, reported effort, and how well each collection
+of ratings predicts judgments on held-out cases.
 
 \section{Conclusion}
 
 Evalfinity uses verdicts on generated examples to learn rules a grader can inspect.
 Design Loop uses current rules to draft the next batch and tests individual rules with
 probes. Decision Loop asks for ratings on controlled scenarios and checks candidate
-rules before exporting a policy. Every file-explorer draft in round five was accepted,
-and the lunch-delivery icon pilot reached the app's convergence condition. The
-DoorDash policy recovered the budget rule and added a familiarity preference outside
-the rubric. Testing rules on held-out drafts and decisions would show whether they
-carry over to new examples.
+rules before exporting a policy. In the icon run, approval rose as the drafts became
+more similar. In the call run, the rules that fit the ratings depended on a few scenario
+families. Testing criteria on held-out examples and eliciting repeated judgments would
+help establish which preferences persist.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}

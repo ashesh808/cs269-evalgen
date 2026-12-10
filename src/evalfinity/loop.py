@@ -260,9 +260,9 @@ class Controller:
 
         Args:
             prompt: The task or domain, always visible to the person.
-            decision_context: A Decision Loop's scope, sources and provided facts, validated here
-                before anything changes; None gives the default one-time context. It is fixed for
-                the run's lifetime. Design runs take none.
+            decision_context: A Decision Loop's scope, sources, available actions and any supplied
+                facts, validated before anything changes. None gives the default one-time context.
+                The context is fixed for the run's lifetime. Design runs take none.
 
         Raises:
             LoopError: Empty prompt, work in flight, or a task context for Design Loop.
