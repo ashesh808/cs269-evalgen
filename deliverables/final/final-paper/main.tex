@@ -10,7 +10,7 @@
 
 \begin{document}
 
-\title{Evalfinity: Continuous Convergence of Criteria with a Human Grader Loop}
+\title[Evalfinity]{Evalfinity: Exploring Criteria Convergence through~Iterative~Human~Evaluation}
 
 \author{KK Thuwajit}
 \affiliation{%
@@ -38,10 +38,10 @@ two levels guide the next batch of drafts, and probes test whether individual cr
 needed. In Decision Loop, controlled variations of hypothetical actions elicit verdicts that
 are compiled into a policy at the end of the run. In a file-explorer icon run, acceptance
 rose from one of eight drafts in each of the first two rounds to eight of eight in round five.
-A run on handling calls during sleep yielded 24 ratings and three caller-specific rules
-that accounted for seven of the twelve disagreements under the system's judge. These
-runs illustrate how the loop can move toward drafts the grader accepts and how learned
-rules can reflect the examples the system chose to show.
+In an exploratory run on handling calls during sleep, one author rated 24 decisions.
+Three caller-specific rules accounted for seven of the twelve disagreements under the
+system's judge. These runs illustrate how the loop can move toward drafts the grader
+accepts and how learned rules can reflect the examples the system chose to show.
 \end{abstract}
 
 \begin{CCSXML}
@@ -254,11 +254,34 @@ and judge temperature 0. The judge read SVG drafts as $384 \times 384$ PNG image
 of up to eight. In that setup, a round of eight drafts took 4 to 12 seconds from the last
 verdict to the next drafts.
 
-The web interface shows one draft at a time and offers the four verdicts with buttons,
-arrow keys, or swipes. A separate table shows criteria, their status and history, and
-the samples by round. Keeping this table out of the grading view limits the chance that
-the current criteria steer verdicts. The grader can revisit earlier verdicts and pin
+The web interface shows one draft or one proposed decision at a time
+(Figure~\ref{fig:grading-interfaces}). The grader can give any of the four verdicts with
+buttons, arrow keys, or swipes. A separate table shows criteria, their status and history,
+and the samples by round. Keeping this table out of the grading view limits the chance
+that the current criteria steer verdicts. The grader can revisit earlier verdicts and pin
 samples in the table.
+
+\begin{figure}[!tb]
+  \centering
+  \begin{minipage}[t]{0.485\linewidth}
+    \centering
+    \small\textbf{(a) Design Loop}\par\smallskip
+    \includegraphics[width=\linewidth]{assets/design-loop.png}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.485\linewidth}
+    \centering
+    \small\textbf{(b) Decision Loop}\par\smallskip
+    \includegraphics[width=\linewidth]{assets/decision-loop.png}
+  \end{minipage}
+  \caption{Grading views from the deployed Evalfinity interface, replaying recorded
+    examples. Design Loop shows an SVG icon draft. Decision Loop shows a simulated
+    call, what the agent knows about it, and the proposed action.}
+  \Description{Two screenshots in light mode. On the left, a yellow folder with a green
+    plus badge appears above four verdict buttons. On the right, a card describes an
+    overnight call from building security, an unknown urgency, and a proposal to let
+    the call ring. The same four verdicts appear below the card.}
+  \label{fig:grading-interfaces}
+\end{figure}
 
 \subsection{Decision Loop}
 \label{sec:decision-loop}
@@ -305,11 +328,12 @@ The lunch-delivery pilot used GLM-5.3-Flash, four drafts per round, a four-round
 and a two-round stability setting. One unexplained rejection was enough to meet the
 support threshold. The pilot collected 16 grades.
 
-\emph{Calls during sleep.} The recurring task offered two actions, allowing the call to
-ring and silencing it. A simulated phone supplied caller identity, contact category, and
-repeated calls. Batches contained eight decisions. The scenario model was GPT-6.2 Sol Fast,
-and GPT-6.2 Sol proposed and judged criteria. A rule had to be consistent with the
-agreements and explain at least two disagreements.
+\emph{Calls during sleep.} One author served as the human grader in this exploratory
+author-participant session. The recurring task offered two actions, allowing the call
+to ring and silencing it. A simulated phone supplied caller identity, contact category,
+and repeated calls. Batches contained eight decisions. The scenario model was GPT-6.2
+Sol Fast, and GPT-6.2 Sol proposed and judged criteria. A rule had to be consistent with
+the agreements and explain at least two disagreements.
 
 \emph{Measurements.} For the file-explorer run, we counted Yes and Hard Yes as
 acceptances among the drafts shown. For the lunch-delivery pilot, we recorded the number
@@ -426,9 +450,9 @@ repetition, while the exported rules describe particular callers and call counts
 \end{itemize}
 
 These are exploratory runs on a small set of tasks. An AI assistant graded the
-lunch-delivery icon pilot using a fixed rubric. The call policy was checked on the
-same decisions that supplied the evidence for learning, so its coverage describes
-fit within that run.
+lunch-delivery icon pilot using a fixed rubric, and the call session reflects one
+author's judgments. The call policy was checked on the same decisions that supplied
+the evidence for learning, so its coverage describes fit within that run.
 
 \section{Future Work}
 
@@ -439,8 +463,10 @@ and to what extent is it a consequence of the system eliciting them?}
   \item \textbf{Semantic convergence.} Compare criterion lists across rounds by how they
   classify a fixed set of held-out examples. This would test whether their meaning
   stabilizes when the wording or number of rules changes.
-  \item \textbf{Semantic generalization.} Infer broader rules about urgency or repetition
-  from the rated decisions. Compare them with caller-specific rules on held-out categories.
+  \item \textbf{Semantic generalization.} Test an admission threshold that requires
+  support from multiple independently generated scenario families. Each family would
+  count once even if several of its variants break the rule. Compare this threshold with
+  the current per-card threshold on held-out caller categories.
   \item \textbf{Active counterexample generation.} Generate plausible cases that break
   one current rule, such as silencing a building-security call with different times
   between retries, and ask the grader when they would accept the decision.
