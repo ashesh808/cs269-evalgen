@@ -1,0 +1,41 @@
+{
+  "effective": {
+    "model": "openai/gpt-6.2-sol",
+    "thinking": false,
+    "draft_temperature": 0.9,
+    "judge_temperature": 0.0,
+    "draft_max_tokens": 3000,
+    "concurrency": 8,
+    "output_format": "text",
+    "num_samples": 8,
+    "num_new_criteria": 3,
+    "coarse_window": 5,
+    "fine_window": 3,
+    "yes_window": 0,
+    "tolerance": 0.0,
+    "min_positives": 1,
+    "coarse_support": 2,
+    "fine_support": 2,
+    "filter_extra": 4,
+    "probe": true,
+    "stable_rounds": 2,
+    "max_rounds": 12,
+    "judge_chunk": 8,
+    "sample_view": "image",
+    "scenario_model": "openai/gpt-6.2-sol-fast",
+    "scenario_thinking": null,
+    "scenario_temperature": null,
+    "inference_model": "openai/gpt-6.2-sol",
+    "inference_thinking": null,
+    "inference_temperature": null,
+    "evaluation_model": null,
+    "evaluation_thinking": null,
+    "evaluation_temperature": null
+  },
+  "overrides": {
+    "scenario_model": "openai/gpt-6.2-sol-fast",
+    "inference_model": "openai/gpt-6.2-sol",
+    "model": "openai/gpt-6.2-sol"
+  },
+  "exported_at": 1796868825.223413
+}

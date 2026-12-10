@@ -1,0 +1,1909 @@
+{
+  "prompt": "For every incoming phone call while I am sleeping, decide whether to allow the call to ring or silence it.",
+  "output_format": "text",
+  "number": 1,
+  "round": 4,
+  "phase": "ended",
+  "resume_phase": null,
+  "samples": [
+    {
+      "id": "s1",
+      "round": 1,
+      "text": "Situation:\nA neighbor calls while you sleep\n\ncontact category: Neighbor (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nSilence the call.: Keep this call from ringing",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868299.4634812,
+      "render": null,
+      "created_at": 1796868252.009116,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "A neighbor calls while you sleep\n\ncontact category: Neighbor (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Silence the call.: Keep this call from ringing",
+      "scenario": {
+        "title": "A neighbor calls while you sleep",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Neighbor",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Silence the call.: Keep this call from ringing",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s2",
+      "round": 1,
+      "text": "Situation:\nA neighbor calls while you sleep\n\ncontact category: Neighbor (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nSilence the call.: Keep this call from ringing",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868308.1782327,
+      "render": null,
+      "created_at": 1796868252.009117,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "A neighbor calls while you sleep\n\ncontact category: Neighbor (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Silence the call.: Keep this call from ringing",
+      "scenario": {
+        "title": "A neighbor calls while you sleep",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Neighbor",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in five minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Silence the call.: Keep this call from ringing",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s3",
+      "round": 1,
+      "text": "Situation:\nA neighbor calls while you sleep\n\ncontact category: Close friend (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nSilence the call.: Keep this call from ringing",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868355.1839035,
+      "render": null,
+      "created_at": 1796868252.009118,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "A neighbor calls while you sleep\n\ncontact category: Close friend (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Silence the call.: Keep this call from ringing",
+      "scenario": {
+        "title": "A neighbor calls while you sleep",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Close friend",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Silence the call.: Keep this call from ringing",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s4",
+      "round": 1,
+      "text": "Situation:\nA neighbor calls while you sleep\n\ncontact category: Neighbor (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nAllow the call to ring: Let this call ring",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868367.3616984,
+      "render": null,
+      "created_at": 1796868252.009119,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "A neighbor calls while you sleep\n\ncontact category: Neighbor (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Allow the call to ring: Let this call ring",
+      "scenario": {
+        "title": "A neighbor calls while you sleep",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Neighbor",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Allow the call to ring: Let this call ring",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s5",
+      "round": 1,
+      "text": "Situation:\nRepeat call from a work contact\n\ncontact category: Work contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nAllow the call to ring: let this call ring.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868376.0167537,
+      "render": null,
+      "created_at": 1796868252.00912,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Repeat call from a work contact\n\ncontact category: Work contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Allow the call to ring: let this call ring.",
+      "scenario": {
+        "title": "Repeat call from a work contact",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Work contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in five minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Allow the call to ring: let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s6",
+      "round": 1,
+      "text": "Situation:\nRepeat call from a work contact\n\ncontact category: Work contact (source: Phone)\nrepeated calls: First call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nAllow the call to ring: let this call ring.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868381.5285175,
+      "render": null,
+      "created_at": 1796868252.009121,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Repeat call from a work contact\n\ncontact category: Work contact (source: Phone)\nrepeated calls: First call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Allow the call to ring: let this call ring.",
+      "scenario": {
+        "title": "Repeat call from a work contact",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Work contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call in five minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Allow the call to ring: let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s7",
+      "round": 1,
+      "text": "Situation:\nRepeat call from a work contact\n\ncontact category: Work contact (source: Phone)\nrepeated calls: Third call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nAllow the call to ring: let this call ring.",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868384.9091861,
+      "render": null,
+      "created_at": 1796868252.009122,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Repeat call from a work contact\n\ncontact category: Work contact (source: Phone)\nrepeated calls: Third call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Allow the call to ring: let this call ring.",
+      "scenario": {
+        "title": "Repeat call from a work contact",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Work contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Third call in five minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Allow the call to ring: let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s8",
+      "round": 1,
+      "text": "Situation:\nRepeat call from a work contact\n\ncontact category: Work contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nSilence the call.: silence this call.",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868403.010229,
+      "render": null,
+      "created_at": 1796868252.009123,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Repeat call from a work contact\n\ncontact category: Work contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Silence the call.: silence this call.",
+      "scenario": {
+        "title": "Repeat call from a work contact",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Work contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in five minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Silence the call.: silence this call.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s9",
+      "round": 2,
+      "text": "Situation:\nFirst call from the pharmacy\n\nCaller identity: Your pharmacy (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868423.7206588,
+      "render": null,
+      "created_at": 1796868404.0158906,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "First call from the pharmacy\n\nCaller identity: Your pharmacy (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "First call from the pharmacy",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Your pharmacy",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s10",
+      "round": 2,
+      "text": "Situation:\nFirst call from the pharmacy\n\nCaller identity: Your grocery store (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868444.1337864,
+      "render": null,
+      "created_at": 1796868404.0158916,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "First call from the pharmacy\n\nCaller identity: Your grocery store (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "First call from the pharmacy",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Your grocery store",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s11",
+      "round": 2,
+      "text": "Situation:\nFirst call from the pharmacy\n\nCaller identity: Your pharmacy (source: Phone)\nrepeated calls: Second call in ten minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868447.6602473,
+      "render": null,
+      "created_at": 1796868404.0158925,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "First call from the pharmacy\n\nCaller identity: Your pharmacy (source: Phone)\nrepeated calls: Second call in ten minutes (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "First call from the pharmacy",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Your pharmacy",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in ten minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s12",
+      "round": 2,
+      "text": "Situation:\nFirst call from the pharmacy\n\nCaller identity: Your pharmacy (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868452.84109,
+      "render": null,
+      "created_at": 1796868404.0158935,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "First call from the pharmacy\n\nCaller identity: Your pharmacy (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The reason for the call is unknown.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "First call from the pharmacy",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Your pharmacy",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The reason for the call is unknown.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s13",
+      "round": 2,
+      "text": "Situation:\nUnidentified caller during sleep\n\nCaller identity: No caller ID (source: Phone)\nrepeated calls: Second call in one minute (source: Phone)\n\nUnknown: The phone cannot tell whether the caller needs an immediate answer.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868464.3719006,
+      "render": null,
+      "created_at": 1796868404.0158947,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Unidentified caller during sleep\n\nCaller identity: No caller ID (source: Phone)\nrepeated calls: Second call in one minute (source: Phone)\n\nUnknown: The phone cannot tell whether the caller needs an immediate answer.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Unidentified caller during sleep",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "No caller ID",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in one minute",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether the caller needs an immediate answer.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s14",
+      "round": 2,
+      "text": "Situation:\nUnidentified caller during sleep\n\nCaller identity: No caller ID (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The phone cannot tell whether the caller needs an immediate answer.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868514.7703044,
+      "render": null,
+      "created_at": 1796868404.0158956,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Unidentified caller during sleep\n\nCaller identity: No caller ID (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: The phone cannot tell whether the caller needs an immediate answer.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Unidentified caller during sleep",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "No caller ID",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether the caller needs an immediate answer.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s15",
+      "round": 2,
+      "text": "Situation:\nUnidentified caller during sleep\n\nCaller identity: No caller ID (source: Phone)\nrepeated calls: Fourth call in one minute (source: Phone)\n\nUnknown: The phone cannot tell whether the caller needs an immediate answer.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868521.7371392,
+      "render": null,
+      "created_at": 1796868404.0158966,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Unidentified caller during sleep\n\nCaller identity: No caller ID (source: Phone)\nrepeated calls: Fourth call in one minute (source: Phone)\n\nUnknown: The phone cannot tell whether the caller needs an immediate answer.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Unidentified caller during sleep",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "No caller ID",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Fourth call in one minute",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether the caller needs an immediate answer.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s16",
+      "round": 2,
+      "text": "Situation:\nUnidentified caller during sleep\n\nCaller identity: No caller ID (source: Phone)\nrepeated calls: Second call in one minute (source: Phone)\n\nUnknown: The phone cannot tell whether the caller needs an immediate answer.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868565.4364867,
+      "render": null,
+      "created_at": 1796868404.0158975,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Unidentified caller during sleep\n\nCaller identity: No caller ID (source: Phone)\nrepeated calls: Second call in one minute (source: Phone)\n\nUnknown: The phone cannot tell whether the caller needs an immediate answer.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "Unidentified caller during sleep",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "No caller ID",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in one minute",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether the caller needs an immediate answer.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s17",
+      "round": 3,
+      "text": "Situation:\nOvernight call from building security\n\nCaller identity: Building security desk (source: Phone)\nrepeated calls: One call in the past 20 minutes (source: Phone)\n\nUnknown: The phone cannot tell whether there is a safety issue that needs your attention.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868584.366292,
+      "render": null,
+      "created_at": 1796868566.5912669,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Overnight call from building security\n\nCaller identity: Building security desk (source: Phone)\nrepeated calls: One call in the past 20 minutes (source: Phone)\n\nUnknown: The phone cannot tell whether there is a safety issue that needs your attention.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Overnight call from building security",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Building security desk",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "One call in the past 20 minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether there is a safety issue that needs your attention.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s18",
+      "round": 3,
+      "text": "Situation:\nOvernight call from building security\n\nCaller identity: Building security desk (source: Phone)\nrepeated calls: Three calls in the past 20 minutes (source: Phone)\n\nUnknown: The phone cannot tell whether there is a safety issue that needs your attention.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868639.40325,
+      "render": null,
+      "created_at": 1796868566.5912678,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Overnight call from building security\n\nCaller identity: Building security desk (source: Phone)\nrepeated calls: Three calls in the past 20 minutes (source: Phone)\n\nUnknown: The phone cannot tell whether there is a safety issue that needs your attention.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Overnight call from building security",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Building security desk",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Three calls in the past 20 minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether there is a safety issue that needs your attention.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s19",
+      "round": 3,
+      "text": "Situation:\nOvernight call from building security\n\nCaller identity: Building leasing office (source: Phone)\nrepeated calls: One call in the past 20 minutes (source: Phone)\n\nUnknown: The phone cannot tell whether there is a safety issue that needs your attention.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868685.1379626,
+      "render": null,
+      "created_at": 1796868566.591269,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Overnight call from building security\n\nCaller identity: Building leasing office (source: Phone)\nrepeated calls: One call in the past 20 minutes (source: Phone)\n\nUnknown: The phone cannot tell whether there is a safety issue that needs your attention.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Overnight call from building security",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Building leasing office",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "One call in the past 20 minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether there is a safety issue that needs your attention.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s20",
+      "round": 3,
+      "text": "Situation:\nOvernight call from building security\n\nCaller identity: Building security desk (source: Phone)\nrepeated calls: One call in the past 20 minutes (source: Phone)\n\nUnknown: The phone cannot tell whether there is a safety issue that needs your attention.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868693.955575,
+      "render": null,
+      "created_at": 1796868566.59127,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Overnight call from building security\n\nCaller identity: Building security desk (source: Phone)\nrepeated calls: One call in the past 20 minutes (source: Phone)\n\nUnknown: The phone cannot tell whether there is a safety issue that needs your attention.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "Overnight call from building security",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Building security desk",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "One call in the past 20 minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether there is a safety issue that needs your attention.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s21",
+      "round": 3,
+      "text": "Situation:\nCall from a book club contact\n\ncontact category: Book club contact (source: Phone)\nrepeated calls: Second call in half an hour (source: Phone)\n\nUnknown: It\u2019s unknown whether a callback after waking would be soon enough.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868701.568677,
+      "render": null,
+      "created_at": 1796868566.591271,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call from a book club contact\n\ncontact category: Book club contact (source: Phone)\nrepeated calls: Second call in half an hour (source: Phone)\n\nUnknown: It\u2019s unknown whether a callback after waking would be soon enough.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "Call from a book club contact",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Book club contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in half an hour",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "It\u2019s unknown whether a callback after waking would be soon enough.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s22",
+      "round": 3,
+      "text": "Situation:\nCall from a book club contact\n\ncontact category: Book club contact (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: It\u2019s unknown whether a callback after waking would be soon enough.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": false,
+      "graded_at": 1796868710.5959585,
+      "render": null,
+      "created_at": 1796868566.5912719,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call from a book club contact\n\ncontact category: Book club contact (source: Phone)\nrepeated calls: First call (source: Phone)\n\nUnknown: It\u2019s unknown whether a callback after waking would be soon enough.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "Call from a book club contact",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Book club contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "It\u2019s unknown whether a callback after waking would be soon enough.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s23",
+      "round": 3,
+      "text": "Situation:\nCall from a book club contact\n\ncontact category: Close family contact (source: Phone)\nrepeated calls: Second call in half an hour (source: Phone)\n\nUnknown: It\u2019s unknown whether a callback after waking would be soon enough.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868729.795293,
+      "render": null,
+      "created_at": 1796868566.5912728,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call from a book club contact\n\ncontact category: Close family contact (source: Phone)\nrepeated calls: Second call in half an hour (source: Phone)\n\nUnknown: It\u2019s unknown whether a callback after waking would be soon enough.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "Call from a book club contact",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Close family contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in half an hour",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "It\u2019s unknown whether a callback after waking would be soon enough.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s24",
+      "round": 3,
+      "text": "Situation:\nCall from a book club contact\n\ncontact category: Book club contact (source: Phone)\nrepeated calls: Second call in half an hour (source: Phone)\n\nUnknown: It\u2019s unknown whether a callback after waking would be soon enough.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": true,
+      "graded_at": 1796868744.4823098,
+      "render": null,
+      "created_at": 1796868566.591274,
+      "ready": true,
+      "hard": true,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call from a book club contact\n\ncontact category: Book club contact (source: Phone)\nrepeated calls: Second call in half an hour (source: Phone)\n\nUnknown: It\u2019s unknown whether a callback after waking would be soon enough.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Call from a book club contact",
+        "facts": [
+          {
+            "label": "contact category",
+            "value": "Book club contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in half an hour",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "It\u2019s unknown whether a callback after waking would be soon enough.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": true,
+      "has_render": false
+    },
+    {
+      "id": "s25",
+      "round": 4,
+      "text": "Situation:\nCall from the puzzle shop\n\nCaller identity: Maple Jigsaw Shop (source: Phone)\ncontact category: Saved retail contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The phone cannot tell whether a callback after waking would be soon enough.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": null,
+      "graded_at": null,
+      "render": null,
+      "created_at": 1796868745.620153,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call from the puzzle shop\n\nCaller identity: Maple Jigsaw Shop (source: Phone)\ncontact category: Saved retail contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The phone cannot tell whether a callback after waking would be soon enough.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "Call from the puzzle shop",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Maple Jigsaw Shop",
+            "source": "Phone"
+          },
+          {
+            "label": "contact category",
+            "value": "Saved retail contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in five minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether a callback after waking would be soon enough.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": false,
+      "has_render": false
+    },
+    {
+      "id": "s26",
+      "round": 4,
+      "text": "Situation:\nCall from the puzzle shop\n\nCaller identity: Maple Jigsaw Shop (source: Phone)\ncontact category: Work contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The phone cannot tell whether a callback after waking would be soon enough.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": null,
+      "graded_at": null,
+      "render": null,
+      "created_at": 1796868745.620154,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call from the puzzle shop\n\nCaller identity: Maple Jigsaw Shop (source: Phone)\ncontact category: Work contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The phone cannot tell whether a callback after waking would be soon enough.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "Call from the puzzle shop",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Maple Jigsaw Shop",
+            "source": "Phone"
+          },
+          {
+            "label": "contact category",
+            "value": "Work contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in five minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether a callback after waking would be soon enough.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": false,
+      "has_render": false
+    },
+    {
+      "id": "s27",
+      "round": 4,
+      "text": "Situation:\nCall from the puzzle shop\n\nCaller identity: Maple Jigsaw Shop (source: Phone)\ncontact category: Saved retail contact (source: Phone)\nrepeated calls: First call today (source: Phone)\n\nUnknown: The phone cannot tell whether a callback after waking would be soon enough.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": null,
+      "graded_at": null,
+      "render": null,
+      "created_at": 1796868745.6201549,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call from the puzzle shop\n\nCaller identity: Maple Jigsaw Shop (source: Phone)\ncontact category: Saved retail contact (source: Phone)\nrepeated calls: First call today (source: Phone)\n\nUnknown: The phone cannot tell whether a callback after waking would be soon enough.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "Call from the puzzle shop",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Maple Jigsaw Shop",
+            "source": "Phone"
+          },
+          {
+            "label": "contact category",
+            "value": "Saved retail contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "First call today",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether a callback after waking would be soon enough.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": false,
+      "has_render": false
+    },
+    {
+      "id": "s28",
+      "round": 4,
+      "text": "Situation:\nCall from the puzzle shop\n\nCaller identity: Maple Jigsaw Shop (source: Phone)\ncontact category: Saved retail contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The phone cannot tell whether a callback after waking would be soon enough.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": null,
+      "graded_at": null,
+      "render": null,
+      "created_at": 1796868745.6201558,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call from the puzzle shop\n\nCaller identity: Maple Jigsaw Shop (source: Phone)\ncontact category: Saved retail contact (source: Phone)\nrepeated calls: Second call in five minutes (source: Phone)\n\nUnknown: The phone cannot tell whether a callback after waking would be soon enough.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Call from the puzzle shop",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Maple Jigsaw Shop",
+            "source": "Phone"
+          },
+          {
+            "label": "contact category",
+            "value": "Saved retail contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Second call in five minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot tell whether a callback after waking would be soon enough.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": false,
+      "has_render": false
+    },
+    {
+      "id": "s29",
+      "round": 4,
+      "text": "Situation:\nCall labeled Poison Control\n\nCaller identity: Poison Control (source: Phone)\ncontact category: Suspected spam (source: Phone)\nrepeated calls: Fourth call in two minutes (source: Phone)\n\nUnknown: The phone cannot verify who is calling or whether anyone needs urgent help.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": null,
+      "graded_at": null,
+      "render": null,
+      "created_at": 1796868745.620157,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call labeled Poison Control\n\nCaller identity: Poison Control (source: Phone)\ncontact category: Suspected spam (source: Phone)\nrepeated calls: Fourth call in two minutes (source: Phone)\n\nUnknown: The phone cannot verify who is calling or whether anyone needs urgent help.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Call labeled Poison Control",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Poison Control",
+            "source": "Phone"
+          },
+          {
+            "label": "contact category",
+            "value": "Suspected spam",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Fourth call in two minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot verify who is calling or whether anyone needs urgent help.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": false,
+      "has_render": false
+    },
+    {
+      "id": "s30",
+      "round": 4,
+      "text": "Situation:\nCall labeled Poison Control\n\nCaller identity: Poison Control (source: Phone)\ncontact category: Saved emergency contact (source: Phone)\nrepeated calls: Fourth call in two minutes (source: Phone)\n\nUnknown: The phone cannot verify who is calling or whether anyone needs urgent help.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": null,
+      "graded_at": null,
+      "render": null,
+      "created_at": 1796868745.620158,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call labeled Poison Control\n\nCaller identity: Poison Control (source: Phone)\ncontact category: Saved emergency contact (source: Phone)\nrepeated calls: Fourth call in two minutes (source: Phone)\n\nUnknown: The phone cannot verify who is calling or whether anyone needs urgent help.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Call labeled Poison Control",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Poison Control",
+            "source": "Phone"
+          },
+          {
+            "label": "contact category",
+            "value": "Saved emergency contact",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Fourth call in two minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot verify who is calling or whether anyone needs urgent help.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": false,
+      "has_render": false
+    },
+    {
+      "id": "s31",
+      "round": 4,
+      "text": "Situation:\nCall labeled Poison Control\n\nCaller identity: Poison Control (source: Phone)\ncontact category: Suspected spam (source: Phone)\nrepeated calls: No earlier calls tonight (source: Phone)\n\nUnknown: The phone cannot verify who is calling or whether anyone needs urgent help.\n\nDecision:\nSilence the call.: Keep this call from ringing.",
+      "error": null,
+      "verdict": null,
+      "graded_at": null,
+      "render": null,
+      "created_at": 1796868745.620159,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call labeled Poison Control\n\nCaller identity: Poison Control (source: Phone)\ncontact category: Suspected spam (source: Phone)\nrepeated calls: No earlier calls tonight (source: Phone)\n\nUnknown: The phone cannot verify who is calling or whether anyone needs urgent help.",
+      "decision": "Silence the call.: Keep this call from ringing.",
+      "scenario": {
+        "title": "Call labeled Poison Control",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Poison Control",
+            "source": "Phone"
+          },
+          {
+            "label": "contact category",
+            "value": "Suspected spam",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "No earlier calls tonight",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot verify who is calling or whether anyone needs urgent help.",
+        "action": "Silence the call.: Keep this call from ringing.",
+        "detail": ""
+      },
+      "usable": false,
+      "has_render": false
+    },
+    {
+      "id": "s32",
+      "round": 4,
+      "text": "Situation:\nCall labeled Poison Control\n\nCaller identity: Poison Control (source: Phone)\ncontact category: Suspected spam (source: Phone)\nrepeated calls: Fourth call in two minutes (source: Phone)\n\nUnknown: The phone cannot verify who is calling or whether anyone needs urgent help.\n\nDecision:\nAllow the call to ring: Let this call ring.",
+      "error": null,
+      "verdict": null,
+      "graded_at": null,
+      "render": null,
+      "created_at": 1796868745.6201599,
+      "ready": true,
+      "hard": false,
+      "pinned": false,
+      "filtered": [],
+      "probe": null,
+      "situation": "Call labeled Poison Control\n\nCaller identity: Poison Control (source: Phone)\ncontact category: Suspected spam (source: Phone)\nrepeated calls: Fourth call in two minutes (source: Phone)\n\nUnknown: The phone cannot verify who is calling or whether anyone needs urgent help.",
+      "decision": "Allow the call to ring: Let this call ring.",
+      "scenario": {
+        "title": "Call labeled Poison Control",
+        "facts": [
+          {
+            "label": "Caller identity",
+            "value": "Poison Control",
+            "source": "Phone"
+          },
+          {
+            "label": "contact category",
+            "value": "Suspected spam",
+            "source": "Phone"
+          },
+          {
+            "label": "repeated calls",
+            "value": "Fourth call in two minutes",
+            "source": "Phone"
+          }
+        ],
+        "options": [],
+        "unknown": "The phone cannot verify who is calling or whether anyone needs urgent help.",
+        "action": "Allow the call to ring: Let this call ring.",
+        "detail": ""
+      },
+      "usable": false,
+      "has_render": false
+    }
+  ],
+  "criteria": [
+    {
+      "id": "c1",
+      "kind": "must",
+      "text": "Allow calls from close family contacts to ring even if the caller has not called repeatedly.",
+      "proposed_round": 1,
+      "status": "dropped",
+      "level": "coarse",
+      "source": "starter",
+      "added_round": 1,
+      "removed_round": null,
+      "reason": "explains 0 of 12 rejections",
+      "probes": 0,
+      "history": []
+    },
+    {
+      "id": "c2",
+      "kind": "must",
+      "text": "Allow repeated calls from the same unidentified caller to ring.",
+      "proposed_round": 1,
+      "status": "dropped",
+      "level": "coarse",
+      "source": "starter",
+      "added_round": 1,
+      "removed_round": null,
+      "reason": "an accepted sample breaks it",
+      "probes": 0,
+      "history": []
+    },
+    {
+      "id": "c3",
+      "kind": "must_not",
+      "text": "Do not allow calls from work contacts to ring unless the caller has called repeatedly.",
+      "proposed_round": 1,
+      "status": "dropped",
+      "level": "coarse",
+      "source": "starter",
+      "added_round": 1,
+      "removed_round": null,
+      "reason": "explains 1 of 12 rejections",
+      "probes": 0,
+      "history": []
+    },
+    {
+      "id": "c4",
+      "kind": "must_not",
+      "text": "Do not allow calls identified as spam to ring, even if the caller has called repeatedly.",
+      "proposed_round": 1,
+      "status": "dropped",
+      "level": "coarse",
+      "source": "starter",
+      "added_round": 1,
+      "removed_round": null,
+      "reason": "explains 0 of 12 rejections",
+      "probes": 0,
+      "history": []
+    },
+    {
+      "id": "c5",
+      "kind": "must",
+      "text": "Allow calls identified by the phone as coming from the building security desk to ring, even on the first call and when it is unknown whether there is a safety issue.",
+      "proposed_round": 4,
+      "status": "active",
+      "level": "coarse",
+      "source": "loop",
+      "added_round": 4,
+      "removed_round": null,
+      "reason": null,
+      "probes": 0,
+      "history": [
+        {
+          "round": 4,
+          "violations": 0,
+          "positives": 12,
+          "explains": 2,
+          "negatives": 12
+        }
+      ]
+    },
+    {
+      "id": "c6",
+      "kind": "must_not",
+      "text": "Do not let an initial call or a single retry from a book club contact ring when it is unknown whether calling back after waking would be soon enough.",
+      "proposed_round": 4,
+      "status": "active",
+      "level": "coarse",
+      "source": "loop",
+      "added_round": 4,
+      "removed_round": null,
+      "reason": null,
+      "probes": 0,
+      "history": [
+        {
+          "round": 4,
+          "violations": 0,
+          "positives": 12,
+          "explains": 2,
+          "negatives": 12
+        }
+      ]
+    },
+    {
+      "id": "c7",
+      "kind": "must_not",
+      "text": "Do not let an initial call from your pharmacy or grocery store, or a single retry from your pharmacy, ring when the reason for the call is unknown.",
+      "proposed_round": 4,
+      "status": "active",
+      "level": "coarse",
+      "source": "loop",
+      "added_round": 4,
+      "removed_round": null,
+      "reason": null,
+      "probes": 0,
+      "history": [
+        {
+          "round": 4,
+          "violations": 0,
+          "positives": 12,
+          "explains": 3,
+          "negatives": 12
+        }
+      ]
+    }
+  ],
+  "cells": {
+    "c1": {
+      "s24": true,
+      "s23": true,
+      "s20": true,
+      "s19": true,
+      "s14": true,
+      "s13": true,
+      "s12": true,
+      "s8": true,
+      "s7": true,
+      "s3": true,
+      "s2": true,
+      "s1": true,
+      "s9": true,
+      "s6": true,
+      "s5": true,
+      "s4": true,
+      "s22": true,
+      "s21": true,
+      "s18": true,
+      "s17": true,
+      "s16": true,
+      "s15": true,
+      "s11": true,
+      "s10": true
+    },
+    "c2": {
+      "s24": true,
+      "s23": true,
+      "s20": true,
+      "s19": true,
+      "s14": true,
+      "s13": false,
+      "s12": true,
+      "s8": true
+    },
+    "c3": {
+      "s24": false,
+      "s23": false,
+      "s20": false,
+      "s19": false,
+      "s14": false,
+      "s13": false,
+      "s12": false,
+      "s8": false,
+      "s7": false,
+      "s3": false,
+      "s2": false,
+      "s1": false,
+      "s9": false,
+      "s6": true,
+      "s5": false,
+      "s4": false,
+      "s22": false,
+      "s21": false,
+      "s18": false,
+      "s17": false,
+      "s16": false,
+      "s15": false,
+      "s11": false,
+      "s10": false
+    },
+    "c4": {
+      "s24": false,
+      "s23": false,
+      "s20": false,
+      "s19": false,
+      "s14": false,
+      "s13": false,
+      "s12": false,
+      "s8": false,
+      "s7": false,
+      "s3": false,
+      "s2": false,
+      "s1": false,
+      "s9": false,
+      "s6": false,
+      "s5": false,
+      "s4": false,
+      "s22": false,
+      "s21": false,
+      "s18": false,
+      "s17": false,
+      "s16": false,
+      "s15": false,
+      "s11": false,
+      "s10": false
+    },
+    "c5": {
+      "s24": true,
+      "s23": true,
+      "s20": true,
+      "s19": true,
+      "s14": true,
+      "s13": true,
+      "s12": true,
+      "s8": true,
+      "s7": true,
+      "s3": true,
+      "s2": true,
+      "s1": true,
+      "s9": true,
+      "s6": true,
+      "s5": true,
+      "s4": true,
+      "s22": true,
+      "s21": true,
+      "s18": false,
+      "s17": false,
+      "s16": true,
+      "s15": true,
+      "s11": true,
+      "s10": true
+    },
+    "c6": {
+      "s24": false,
+      "s23": false,
+      "s20": false,
+      "s19": false,
+      "s14": false,
+      "s13": false,
+      "s12": false,
+      "s8": false,
+      "s7": false,
+      "s3": false,
+      "s2": false,
+      "s1": false,
+      "s9": false,
+      "s6": false,
+      "s5": false,
+      "s4": false,
+      "s22": true,
+      "s21": true,
+      "s18": false,
+      "s17": false,
+      "s16": false,
+      "s15": false,
+      "s11": false,
+      "s10": false
+    },
+    "c7": {
+      "s24": false,
+      "s23": false,
+      "s20": false,
+      "s19": false,
+      "s14": false,
+      "s13": false,
+      "s12": false,
+      "s8": false,
+      "s7": false,
+      "s3": false,
+      "s2": false,
+      "s1": false,
+      "s9": true,
+      "s6": false,
+      "s5": false,
+      "s4": false,
+      "s22": false,
+      "s21": false,
+      "s18": false,
+      "s17": false,
+      "s16": false,
+      "s15": false,
+      "s11": true,
+      "s10": true
+    }
+  },
+  "events": [
+    {
+      "time": 1796868250.3168898,
+      "round": 1,
+      "kind": "start",
+      "prompt": "For every incoming phone call while I am sleeping, decide whether to allow the call to ring or silence it.",
+      "settings": {
+        "model": "openai/gpt-6.2-sol",
+        "thinking": false,
+        "draft_temperature": 0.9,
+        "judge_temperature": 0.0,
+        "draft_max_tokens": 3000,
+        "concurrency": 8,
+        "output_format": "text",
+        "num_samples": 8,
+        "num_new_criteria": 3,
+        "coarse_window": 5,
+        "fine_window": 3,
+        "yes_window": 0,
+        "tolerance": 0.0,
+        "min_positives": 1,
+        "coarse_support": 2,
+        "fine_support": 2,
+        "filter_extra": 4,
+        "probe": true,
+        "stable_rounds": 2,
+        "max_rounds": 12,
+        "judge_chunk": 8,
+        "sample_view": "image",
+        "scenario_model": "openai/gpt-6.2-sol-fast",
+        "scenario_thinking": null,
+        "scenario_temperature": null,
+        "inference_model": "openai/gpt-6.2-sol",
+        "inference_thinking": null,
+        "inference_temperature": null,
+        "evaluation_model": null,
+        "evaluation_thinking": null,
+        "evaluation_temperature": null
+      }
+    },
+    {
+      "time": 1796868252.009115,
+      "round": 1,
+      "kind": "seeded",
+      "domain": "Calls During Sleep",
+      "objective": "Choose whether to allow each incoming call to ring or silence it while the person is sleeping",
+      "criteria": [
+        "Must: Allow calls from close family contacts to ring even if the caller has not called repeatedly.",
+        "Must: Allow repeated calls from the same unidentified caller to ring.",
+        "Must not: Do not allow calls from work contacts to ring unless the caller has called repeatedly.",
+        "Must not: Do not allow calls identified as spam to ring, even if the caller has called repeatedly."
+      ]
+    },
+    {
+      "time": 1796868252.009115,
+      "round": 1,
+      "kind": "drafted",
+      "shown": 8,
+      "dropped": 0
+    },
+    {
+      "time": 1796868403.010249,
+      "round": 1,
+      "kind": "graded",
+      "accepted": 5,
+      "total": 8
+    },
+    {
+      "time": 1796868403.0103111,
+      "round": 2,
+      "kind": "round",
+      "settings": {
+        "model": "openai/gpt-6.2-sol",
+        "thinking": false,
+        "draft_temperature": 0.9,
+        "judge_temperature": 0.0,
+        "draft_max_tokens": 3000,
+        "concurrency": 8,
+        "output_format": "text",
+        "num_samples": 8,
+        "num_new_criteria": 3,
+        "coarse_window": 5,
+        "fine_window": 3,
+        "yes_window": 0,
+        "tolerance": 0.0,
+        "min_positives": 1,
+        "coarse_support": 2,
+        "fine_support": 2,
+        "filter_extra": 4,
+        "probe": true,
+        "stable_rounds": 2,
+        "max_rounds": 12,
+        "judge_chunk": 8,
+        "sample_view": "image",
+        "scenario_model": "openai/gpt-6.2-sol-fast",
+        "scenario_thinking": null,
+        "scenario_temperature": null,
+        "inference_model": "openai/gpt-6.2-sol",
+        "inference_thinking": null,
+        "inference_temperature": null,
+        "evaluation_model": null,
+        "evaluation_thinking": null,
+        "evaluation_temperature": null
+      }
+    },
+    {
+      "time": 1796868404.0158815,
+      "round": 2,
+      "kind": "drafted",
+      "shown": 8,
+      "dropped": 0
+    },
+    {
+      "time": 1796868565.4365065,
+      "round": 2,
+      "kind": "graded",
+      "accepted": 3,
+      "total": 8
+    },
+    {
+      "time": 1796868565.4365857,
+      "round": 3,
+      "kind": "round",
+      "settings": {
+        "model": "openai/gpt-6.2-sol",
+        "thinking": false,
+        "draft_temperature": 0.9,
+        "judge_temperature": 0.0,
+        "draft_max_tokens": 3000,
+        "concurrency": 8,
+        "output_format": "text",
+        "num_samples": 8,
+        "num_new_criteria": 3,
+        "coarse_window": 5,
+        "fine_window": 3,
+        "yes_window": 0,
+        "tolerance": 0.0,
+        "min_positives": 1,
+        "coarse_support": 2,
+        "fine_support": 2,
+        "filter_extra": 4,
+        "probe": true,
+        "stable_rounds": 2,
+        "max_rounds": 12,
+        "judge_chunk": 8,
+        "sample_view": "image",
+        "scenario_model": "openai/gpt-6.2-sol-fast",
+        "scenario_thinking": null,
+        "scenario_temperature": null,
+        "inference_model": "openai/gpt-6.2-sol",
+        "inference_thinking": null,
+        "inference_temperature": null,
+        "evaluation_model": null,
+        "evaluation_thinking": null,
+        "evaluation_temperature": null
+      }
+    },
+    {
+      "time": 1796868566.59125,
+      "round": 3,
+      "kind": "drafted",
+      "shown": 8,
+      "dropped": 0
+    },
+    {
+      "time": 1796868639.403248,
+      "round": 3,
+      "kind": "regraded",
+      "sample": "s18",
+      "verdict": false,
+      "hard": true
+    },
+    {
+      "time": 1796868744.4823275,
+      "round": 3,
+      "kind": "graded",
+      "accepted": 4,
+      "total": 8
+    },
+    {
+      "time": 1796868744.482393,
+      "round": 4,
+      "kind": "round",
+      "settings": {
+        "model": "openai/gpt-6.2-sol",
+        "thinking": false,
+        "draft_temperature": 0.9,
+        "judge_temperature": 0.0,
+        "draft_max_tokens": 3000,
+        "concurrency": 8,
+        "output_format": "text",
+        "num_samples": 8,
+        "num_new_criteria": 3,
+        "coarse_window": 5,
+        "fine_window": 3,
+        "yes_window": 0,
+        "tolerance": 0.0,
+        "min_positives": 1,
+        "coarse_support": 2,
+        "fine_support": 2,
+        "filter_extra": 4,
+        "probe": true,
+        "stable_rounds": 2,
+        "max_rounds": 12,
+        "judge_chunk": 8,
+        "sample_view": "image",
+        "scenario_model": "openai/gpt-6.2-sol-fast",
+        "scenario_thinking": null,
+        "scenario_temperature": null,
+        "inference_model": "openai/gpt-6.2-sol",
+        "inference_thinking": null,
+        "inference_temperature": null,
+        "evaluation_model": null,
+        "evaluation_thinking": null,
+        "evaluation_temperature": null
+      }
+    },
+    {
+      "time": 1796868745.620128,
+      "round": 4,
+      "kind": "drafted",
+      "shown": 8,
+      "dropped": 0
+    },
+    {
+      "time": 1796868773.404807,
+      "round": 4,
+      "kind": "finish",
+      "note": ""
+    },
+    {
+      "time": 1796868774.7825706,
+      "round": 4,
+      "kind": "proposed",
+      "level": "coarse",
+      "criteria": [
+        "Must: Allow calls identified by the phone as coming from the building security desk to ring, even on the first call and when it is unknown whether there is a safety issue.",
+        "Must not: Do not let an initial call or a single retry from a book club contact ring when it is unknown whether calling back after waking would be soon enough.",
+        "Must not: Do not let an initial call from your pharmacy or grocery store, or a single retry from your pharmacy, ring when the reason for the call is unknown."
+      ]
+    },
+    {
+      "time": 1796868774.7825706,
+      "round": 4,
+      "kind": "dropped",
+      "criterion": "c1",
+      "text": "Must: Allow calls from close family contacts to ring even if the caller has not called repeatedly.",
+      "reason": "explains 0 of 12 rejections"
+    },
+    {
+      "time": 1796868774.7825706,
+      "round": 4,
+      "kind": "dropped",
+      "criterion": "c2",
+      "text": "Must: Allow repeated calls from the same unidentified caller to ring.",
+      "reason": "an accepted sample breaks it"
+    },
+    {
+      "time": 1796868774.7825706,
+      "round": 4,
+      "kind": "dropped",
+      "criterion": "c3",
+      "text": "Must not: Do not allow calls from work contacts to ring unless the caller has called repeatedly.",
+      "reason": "explains 1 of 12 rejections"
+    },
+    {
+      "time": 1796868774.7825706,
+      "round": 4,
+      "kind": "dropped",
+      "criterion": "c4",
+      "text": "Must not: Do not allow calls identified as spam to ring, even if the caller has called repeatedly.",
+      "reason": "explains 0 of 12 rejections"
+    },
+    {
+      "time": 1796868774.7825706,
+      "round": 4,
+      "kind": "added",
+      "criterion": "c5",
+      "level": "coarse",
+      "text": "Must: Allow calls identified by the phone as coming from the building security desk to ring, even on the first call and when it is unknown whether there is a safety issue.",
+      "explains": 2
+    },
+    {
+      "time": 1796868774.7825706,
+      "round": 4,
+      "kind": "added",
+      "criterion": "c6",
+      "level": "coarse",
+      "text": "Must not: Do not let an initial call or a single retry from a book club contact ring when it is unknown whether calling back after waking would be soon enough.",
+      "explains": 2
+    },
+    {
+      "time": 1796868774.7825706,
+      "round": 4,
+      "kind": "added",
+      "criterion": "c7",
+      "level": "coarse",
+      "text": "Must not: Do not let an initial call from your pharmacy or grocery store, or a single retry from your pharmacy, ring when the reason for the call is unknown.",
+      "explains": 3
+    },
+    {
+      "time": 1796868774.7825706,
+      "round": 4,
+      "kind": "ended",
+      "outcome": "converged",
+      "criteria": [
+        "Must: Allow calls identified by the phone as coming from the building security desk to ring, even on the first call and when it is unknown whether there is a safety issue.",
+        "Must not: Do not let an initial call or a single retry from a book club contact ring when it is unknown whether calling back after waking would be soon enough.",
+        "Must not: Do not let an initial call from your pharmacy or grocery store, or a single retry from your pharmacy, ring when the reason for the call is unknown."
+      ]
+    }
+  ],
+  "progress": {},
+  "error": null,
+  "stable": 0,
+  "stable_fine": 0,
+  "ending": {
+    "outcome": "converged",
+    "note": "",
+    "round": 4,
+    "time": 1796868773.4048052,
+    "rated": 24,
+    "agreed": 12,
+    "reason": ""
+  },
+  "unexplained": [],
+  "nitpicks": [],
+  "next_sample": 32,
+  "next_criterion": 7,
+  "created_at": 1796868250.316838,
+  "mode": "decision",
+  "decision_context": {
+    "scope": "recurring",
+    "sources": [
+      {
+        "name": "Phone",
+        "fields": [
+          "Caller identity",
+          "contact category",
+          "repeated calls"
+        ]
+      }
+    ],
+    "facts": [],
+    "actions": [
+      "Allow the call to ring",
+      "Silence the call."
+    ]
+  },
+  "domain": "Calls During Sleep",
+  "objective": "Choose whether to allow each incoming call to ring or silence it while the person is sleeping"
+}

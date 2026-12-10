@@ -121,7 +121,7 @@ def test_public_app_opens_a_session_and_catalog_is_stateless(
         assert cloud.COOKIE not in client.cookies
 
         page = client.get("/", follow_redirects=False)
-        assert page.is_success and "<title>EvalLoop</title>" in page.text
+        assert page.is_success and "<title>Evalfinity</title>" in page.text
         assert page.headers["Cache-Control"] == "private, no-store"
         session_id = signed_session(client)
         assert client.get("/api/state").json()["run"] is None

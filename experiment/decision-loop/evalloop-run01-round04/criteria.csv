@@ -1,0 +1,8 @@
+id,level,kind,text,status,proposed_round,added_round,removed_round,positives_breaking,positives,negatives_explained,negatives
+c1,coarse,must,Allow calls from close family contacts to ring even if the caller has not called repeatedly.,dropped,1,1,,0,12,0,12
+c2,coarse,must,Allow repeated calls from the same unidentified caller to ring.,dropped,1,1,,1,12,0,12
+c3,coarse,must_not,Do not allow calls from work contacts to ring unless the caller has called repeatedly.,dropped,1,1,,0,12,1,12
+c4,coarse,must_not,"Do not allow calls identified as spam to ring, even if the caller has called repeatedly.",dropped,1,1,,0,12,0,12
+c5,coarse,must,"Allow calls identified by the phone as coming from the building security desk to ring, even on the first call and when it is unknown whether there is a safety issue.",active,4,4,,0,12,2,12
+c6,coarse,must_not,Do not let an initial call or a single retry from a book club contact ring when it is unknown whether calling back after waking would be soon enough.,active,4,4,,0,12,2,12
+c7,coarse,must_not,"Do not let an initial call from your pharmacy or grocery store, or a single retry from your pharmacy, ring when the reason for the call is unknown.",active,4,4,,0,12,3,12

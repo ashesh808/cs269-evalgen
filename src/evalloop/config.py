@@ -19,6 +19,7 @@ DecisionRole = Literal["scenario", "inference", "evaluation"]
 
 # The environment variable holding the provider's key
 KEY_ENV = "API_KEY"
+GPT_62_SOL = "openai/gpt-6.2-sol"
 
 
 @dataclass(frozen=True)
@@ -132,7 +133,7 @@ def role_knob(
 @dataclass(frozen=True)
 class LoopSettings:
     model: str = knob(
-        "z-ai/glm-5.3-flash",
+        GPT_62_SOL,
         "Model",
         "Model",
         "Model id, as the provider lists it.",

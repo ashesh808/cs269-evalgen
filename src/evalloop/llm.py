@@ -14,7 +14,7 @@ from typing import Any, Protocol, TypedDict, cast
 from openai import APIError, AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
-from evalloop.config import LLMConfig
+from evalloop.config import GPT_62_SOL, LLMConfig
 from evalloop.gateway import GatewayCatalogError, GatewayModel, gateway_models
 
 Message = dict[str, Any]
@@ -35,13 +35,14 @@ class CallHistory(Protocol):
     def replace(self, text: str) -> None: ...
 
 
-def style_body(style: str, thinking: bool) -> dict[str, object]:
+def style_body(style: str, thinking: bool, *, model: str = "") -> dict[str, object]:
     """
     The request fields that toggle thinking on one kind of server
 
     Args:
         style: llamacpp, openrouter, or openai for servers with no switch.
         thinking: Whether the model may reason before answering.
+        model: The provider's model id when reasoning effort depends on the model.
 
     Returns:
         Extra body fields for the chat request.
@@ -49,8 +50,9 @@ def style_body(style: str, thinking: bool) -> dict[str, object]:
     if style == "llamacpp":
         return {"chat_template_kwargs": {"enable_thinking": thinking}}
     if style == "openrouter":
-        # Some endpoints refuse to disable reasoning, minimal effort spends no reasoning tokens
-        effort = {"enabled": True} if thinking else {"effort": "minimal", "exclude": True}
+        # GPT-6.2 Sol requires at least low reasoning effort.
+        minimum = "low" if model == GPT_62_SOL else "minimal"
+        effort = {"enabled": True} if thinking else {"effort": minimum, "exclude": True}
         return {"reasoning": effort, "provider": {"sort": "throughput"}}
     return {}
 
@@ -63,20 +65,23 @@ class _SamplingOptions(TypedDict, total=False):
     temperature: float
 
 
-def _gateway_reasoning(model: GatewayModel | None, thinking: bool) -> dict[str, str | bool] | None:
+def _gateway_reasoning(
+    model_id: str, model: GatewayModel | None, thinking: bool
+) -> dict[str, str | bool] | None:
+    minimum = "low" if model_id == GPT_62_SOL else "none"
     if model is None:
-        return {"effort": "medium" if thinking else "none"}
+        return {"effort": "medium" if thinking else minimum}
     if not model["reasoning"]:
         return None
 
     efforts = model["reasoning_efforts"]
     # GLM's catalog describes enabled efforts, and the Gateway also accepts "none".
-    if not thinking and ("none" in efforts or model["id"] == "zai/glm-5.3-flash"):
+    if not thinking and ("none" in efforts or model_id == "zai/glm-5.3-flash"):
         return {"effort": "none"}
     if model["reasoning_toggle"] and (not efforts or not thinking):
         return {"enabled": thinking}
     if not efforts:
-        return {"effort": "medium" if thinking else "none"}
+        return {"effort": "medium" if thinking else minimum}
 
     preference = (
         ("medium", "low", "high", "minimal", "xhigh", "max")
@@ -246,7 +251,7 @@ class LLMClient:
                 catalog = ()
             capabilities = next((entry for entry in catalog if entry["id"] == model), None)
             extra: dict[str, object] = {}
-            reasoning = _gateway_reasoning(capabilities, thinking)
+            reasoning = _gateway_reasoning(model, capabilities, thinking)
             if reasoning is not None:
                 extra["reasoning"] = reasoning
             if capabilities:
@@ -263,7 +268,9 @@ class LLMClient:
             ):
                 sampling = {}
         else:
-            extra = style_body(self.provider.style, thinking)
+            extra = style_body(self.provider.style, thinking, model=model)
+            if self.provider.style == "openrouter" and model == GPT_62_SOL:
+                sampling = {}
         if schema is not None:
             extra["response_format"] = {
                 "type": "json_schema",

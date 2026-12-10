@@ -1,0 +1,11 @@
+Situation:
+Call labeled Poison Control
+
+Caller identity: Poison Control (source: Phone)
+contact category: Suspected spam (source: Phone)
+repeated calls: Fourth call in two minutes (source: Phone)
+
+Unknown: The phone cannot verify who is calling or whether anyone needs urgent help.
+
+Decision:
+Allow the call to ring: Let this call ring.

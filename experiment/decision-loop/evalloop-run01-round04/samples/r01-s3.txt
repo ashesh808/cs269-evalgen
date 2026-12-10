@@ -1,0 +1,10 @@
+Situation:
+A neighbor calls while you sleep
+
+contact category: Close friend (source: Phone)
+repeated calls: First call (source: Phone)
+
+Unknown: The reason for the call is unknown.
+
+Decision:
+Silence the call.: Keep this call from ringing

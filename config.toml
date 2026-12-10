@@ -21,5 +21,5 @@ calls_file = "data/calls.jsonl"
 
 # Loop defaults; the settings popup overrides these per run
 [Loop]
-model = "z-ai/glm-5.3-flash"
+model = "openai/gpt-6.2-sol"
 thinking = false

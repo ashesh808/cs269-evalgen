@@ -1,16 +1,34 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>EvalLoop</title>
+  <title>Evalfinity</title>
   <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <script>
+    try {
+      if (localStorage.getItem('evalloop-theme') === 'light') {
+        document.documentElement.dataset.theme = 'light';
+      }
+    } catch { /* Storage is optional. */ }
+  </script>
   <link rel="stylesheet" href="app.css">
   <script defer src="app.js"></script>
 </head>
 <body>
+  <nav class="site-nav" aria-label="Site navigation">
+    <div class="site-links">
+      <button class="site-link" id="about" type="button" aria-haspopup="dialog">About</button>
+      <a class="site-link" href="https://github.com/ashesh808/cs269-evalgen" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+    <div class="theme-switch" role="group" aria-label="Color theme">
+      <button type="button" data-theme-choice="dark" aria-pressed="true">Dark</button>
+      <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+    </div>
+  </nav>
+
   <header class="hero">
-    <h1><img class="logo" src="logo.svg" alt="">EvalLoop</h1>
+    <h1><img class="logo" src="logo.svg" alt="">Evalfinity</h1>
     <h2 id="mode-subtitle">Judge drafts until your criteria settle</h2>
     <div class="mode-switch" role="group" aria-label="Loop mode">
       <button type="button" data-mode="design" aria-pressed="true" disabled>Design Loop</button>
@@ -34,6 +52,16 @@
 
   <div class="status" id="status"></div>
   <main id="view" class="view"></main>
+
+  <dialog id="about-dialog" class="dialog" aria-labelledby="about-title" aria-describedby="about-overview">
+    <div class="dialog-head">
+      <h2 class="box-title" id="about-title">About Evalfinity</h2>
+      <button class="icon-btn" data-close type="button" title="Close" aria-label="Close"></button>
+    </div>
+    <div class="dialog-body">
+      <p id="about-overview">Evalfinity learns what you want from examples you rate. In Design Loop, your ratings help it infer criteria and refine the next batch of drafts. In Decision Loop, you rate proposed actions in simulated scenarios, and Evalfinity turns those judgments into a policy you can review.</p>
+    </div>
+  </dialog>
 
   <dialog id="table-dialog" class="dialog wide">
     <div class="dialog-head">
@@ -137,9 +165,9 @@
     </form>
   </dialog>
 
-  <footer class="site-foot">Site's logo designed by EvalLoop</footer>
+  <footer class="site-foot">Logo generated in Design Loop</footer>
 
   <div class="toast" id="toast" role="status"></div>
-  <noscript><p class="note">EvalLoop needs JavaScript.</p></noscript>
+  <noscript><p class="note">Evalfinity needs JavaScript.</p></noscript>
 </body>
 </html>

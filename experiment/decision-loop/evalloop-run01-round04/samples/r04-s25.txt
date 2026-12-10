@@ -1,0 +1,11 @@
+Situation:
+Call from the puzzle shop
+
+Caller identity: Maple Jigsaw Shop (source: Phone)
+contact category: Saved retail contact (source: Phone)
+repeated calls: Second call in five minutes (source: Phone)
+
+Unknown: The phone cannot tell whether a callback after waking would be soon enough.
+
+Decision:
+Allow the call to ring: Let this call ring.

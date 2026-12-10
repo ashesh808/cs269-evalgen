@@ -1,4 +1,4 @@
-// EvalLoop page: polls the run state, grades drafts card by card, and renders the popups
+// Evalfinity page: polls the run state, grades drafts card by card, and renders the popups
 // Criteria stay out of the grading view on purpose, so verdicts are not steered by the list
 
 const ICONS = {
@@ -118,7 +118,7 @@ function apply(state) {
   const changedRun = changedMode || state.run?.created_at !== S.run?.created_at;
   const selected = mode === 'decision' && !leaving ? currentDrafted()[index]?.id : undefined;
   if (changedMode) {
-    document.querySelectorAll('dialog[open]').forEach((dialog) => dialog.close());
+    document.querySelectorAll('dialog[open]:not(#about-dialog)').forEach((dialog) => dialog.close());
     closeMenu();
     const prompt = $('prompt');
     promptDrafts.set(S.mode, prompt.value);
@@ -270,6 +270,22 @@ function rasterizeMissing() {
 }
 
 // ---------- Top bar ----------
+
+function setupNavigation() {
+  const choices = document.querySelectorAll('[data-theme-choice]');
+  const root = document.documentElement;
+  const setTheme = (theme) => {
+    root.dataset.theme = theme;
+    choices.forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.themeChoice === theme)));
+  };
+  setTheme(root.dataset.theme);
+  choices.forEach((button) => button.addEventListener('click', () => {
+    const theme = button.dataset.themeChoice;
+    setTheme(theme);
+    try { localStorage.setItem('evalloop-theme', theme); } catch { /* Storage is optional. */ }
+  }));
+  $('about').addEventListener('click', () => $('about-dialog').showModal());
+}
 
 function setupBar() {
   ['run', 'restart', 'stop', 'table', 'settings', 'export'].forEach((id) => { $(id).innerHTML = icon(id); });
@@ -1421,7 +1437,9 @@ function setupSettings() {
 
 document.addEventListener('keydown', (e) => {
   if (modeChanging || !S.run || !['drafting', 'grading'].includes(S.run.phase) || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.closest('textarea, input, select, [data-mode], #task-setup, .decision-detail'))) return;
+  const focusedControl = e.target instanceof Element &&
+    e.target.closest('textarea, input, select, .site-nav, [data-mode], #task-setup, .decision-detail');
+  if (document.querySelector('dialog[open]') || focusedControl) return;
   const key = e.key.toLowerCase();
   if (key === 'enter' && e.target instanceof HTMLButtonElement) return;
   if (key === 'arrowright' || key === 'y') { e.preventDefault(); choose(true, e.shiftKey); }
@@ -1433,6 +1451,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.querySelectorAll('#table-dialog [data-view]').forEach((b) => b.addEventListener('click', () => setTableView(b.dataset.view)));
+setupNavigation();
 setupBar();
 setupTaskContext();
 setupSettings();
