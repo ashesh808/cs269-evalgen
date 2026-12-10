@@ -2,6 +2,7 @@
 
 Each iteration is one cycle of a test run by the user, the failures found in it, and the fixes made before the next run.
 These runs used the `EvalLoop-v2` development branch and served the app on port 8270.
+See the [evaluation records](#evaluation-records) for the two Design Loop studies documented in the final presentation.
 
 ## Iteration 0: speed
 
@@ -26,7 +27,7 @@ Fixes:
 
 ## Iteration 1: the folder drifts away from a folder
 
-Run: `logs/2026-12-01-run1-folder`, 10 graded rounds of 8, same prompt.
+Run: [2026-12-01 run 1](2026-12-01-run1-folder/), 10 graded rounds of 8, same prompt.
 Complaint: the user wanted a good-looking folder that looks like a folder, and the icons looked less like folders as the run went on.
 
 | round | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
@@ -59,7 +60,7 @@ Fixes:
 
 ## Iteration 2: a plausible criterion dropped at birth
 
-Run: `logs/2026-12-01-run2-folder`, 3 graded rounds of 8, same prompt.
+Run: [2026-12-01 run 2](2026-12-01-run2-folder/), 3 graded rounds of 8, same prompt.
 Complaint: "Must: a dark rounded-square background tile filling the icon" was dropped in round 2 because an accepted sample breaks it.
 
 | round | 1 | 2 | 3 |
@@ -105,7 +106,7 @@ Changes:
 
 ## Iteration 4: verdicts become relative as the standard rises
 
-Run: `logs/2026-12-01-run3-folder`, 6 graded rounds of 8, same prompt, one hard yes (s37).
+Run: [2026-12-01 run 3](2026-12-01-run3-folder/), 6 graded rounds of 8, same prompt, one hard yes (s37).
 Observation: the run converged on a dark rounded-square background, a yellow folder and a green plus badge, and from then on the user rejected for nitpicks such as spacing, so a "no" moved from "this is wrong" to "not quite".
 
 | round | 1 | 2 | 3 | 4 | 5 | 6 |
@@ -158,7 +159,7 @@ Changes:
 
 ## Iteration 6: a hard yes outlives the standard it was given under
 
-Run: `logs/2026-12-02-run4-folder`, 8 graded rounds of 8, same prompt, one hard yes (s43, round 5).
+Run: [2026-12-02 run 4](2026-12-02-run4-folder/), 8 graded rounds of 8, same prompt, one hard yes (s43, round 5).
 Complaint: the run converged to near-identical icons and the user only rejected the ones with two lines in the folder, but no criterion picked that up.
 
 Findings:
@@ -203,3 +204,22 @@ Changes:
 | offline tests | 38 passed |
 | live, not converging with "it keeps drawing browser windows; I want a single yellow folder on a dark rounded square, no extra symbols" | run 2 seeded with 4 coarse criteria, and its first round dropped 10 drafts to show 8 |
 | live, converged with "the folder should have exactly three lines and more space before the badge" | 2 fine criteria added, run ended |
+
+## Evaluation records
+
+### File-explorer icon
+
+The prompt was “Design an icon for file explorer.” One author graded eight SVG drafts per round across five rounds, yielding 40 judgments. The [Samples view screenshot](../../deliverables/final/final-presentation/assets/design-file-explorer.png) and [final paper](../../deliverables/final/final-paper/Evalfinity.pdf) record the verdicts below. The screenshot also shows eight ungraded drafts in round six.
+
+| Round | Hard No | No | Yes | Hard Yes | Accepted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 6 | 1 | 0 | 1/8 |
+| 2 | 2 | 5 | 1 | 0 | 1/8 |
+| 3 | 1 | 1 | 5 | 1 | 6/8 |
+| 4 | 0 | 1 | 6 | 1 | 7/8 |
+| 5 | 0 | 0 | 5 | 3 | 8/8 |
+| **Total** | **4** | **13** | **18** | **5** | **23/40** |
+
+### Lunch-delivery icon pilot
+
+The prompt asked for a simple monochrome SVG icon with a recognizable takeaway bag that would remain legible at 32 pixels. An AI assistant graded four drafts per round using those requirements as a fixed rubric. The app reported convergence after four rounds and 16 ratings. The active criterion counts were 3, 4, 4, and 4. The [pilot screenshot](../../deliverables/final/final-presentation/assets/design-loop.png) shows a clock badge that received a No. The subsequent update added a criterion against a circle in the upper-right corner. See the [pilot notes](../../deliverables/README.md#convergence-pilots) for the model and loop settings.
