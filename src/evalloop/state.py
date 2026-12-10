@@ -68,16 +68,18 @@ class ContextFact(TypedDict):
 
 class DecisionContext(TypedDict):
     """
-    What a Decision Loop run is about and what the agent may know
+    What a Decision Loop run is about and what the agent may know and do
 
     scope: one_time is a direct task asked now; recurring is a standing duty the person opted into
     sources: simulated sources the generator may take readings from; [] means none
-    facts: facts the person provided, injected into every card unchanged
+    facts: facts from existing setups or API clients, injected into every card unchanged
+    actions: available action names; an empty or missing list defers to the request
     """
 
     scope: Literal["one_time", "recurring"]
     sources: list[ContextSource]
     facts: list[ContextFact]
+    actions: NotRequired[list[str]]
 
 
 class Scenario(TypedDict):

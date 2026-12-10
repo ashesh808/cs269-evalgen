@@ -64,7 +64,7 @@
   </dialog>
 
   <dialog id="task-setup-dialog" class="dialog" aria-labelledby="task-setup-title">
-    <form method="dialog" id="task-setup-form">
+    <form method="dialog" id="task-setup-form" novalidate>
       <div class="dialog-head">
         <span class="box-title" id="task-setup-title">Task setup</span>
         <button class="icon-btn" data-close type="button" title="Close" aria-label="Close"></button>
@@ -89,16 +89,16 @@
             <button class="btn ghost" id="add-task-source" type="button">Add source</button>
           </div>
           <p class="muted small" id="task-sources-help">Scenarios simulate only the fields you list. Separate field names with commas.</p>
-          <p class="muted small" id="task-sources-empty" hidden>The agent uses your request and supplied facts.</p>
+          <p class="muted small" id="task-sources-empty" hidden>The agent uses the information in your request.</p>
           <div class="task-input-rows" id="task-sources"></div>
         </section>
-        <section class="task-inputs" aria-labelledby="task-facts-title">
+        <section class="task-inputs" aria-labelledby="task-actions-title">
           <div class="task-inputs-head">
-            <h3 id="task-facts-title">Facts you provide</h3>
-            <button class="btn ghost" id="add-task-fact" type="button">Add fact</button>
+            <h3 id="task-actions-title">Available actions</h3>
+            <button class="btn ghost" id="add-task-action" type="button">Add action</button>
           </div>
-          <p class="muted small">These stay fixed across scenarios.</p>
-          <div class="task-input-rows" id="task-facts"></div>
+          <p class="muted small">List up to eight actions the agent can propose. With an empty list, it infers actions from your request.</p>
+          <div class="task-input-rows" id="task-actions"></div>
         </section>
         <p class="task-setup-status muted small" id="task-setup-status" hidden>Edits apply when you start a new run.</p>
       </div>

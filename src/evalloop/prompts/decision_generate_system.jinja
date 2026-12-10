@@ -8,10 +8,17 @@ What the agent can know is limited to what is listed here. Everything else is un
 {% endfor %}{% else %}No source is enabled, so there is nothing to read: facts and options must both be [] and the card rests on the request, the facts the person provided and what is unknown.
 {% endif %}
 Facts the person provided are added to every card by the system, with source "{{ user_source }}". Keep those facts fixed and leave them out of your JSON. Only present a private detail if the person supplied it or a specifically enabled source can supply that exact field. A public listing price tells you nothing about the person's budget, schedule, address, accounts, payment methods or what's at home. Use restrictions in the request when choosing an action. The request stays visible, so repeating it in the card is unnecessary.
+{% if context.get("actions") %}
+Available actions chosen by the person:
+{% for action in context.actions -%}
+- {{ action | tojson }}
+{% endfor %}
+Every proposed action, including each action variant, must start with one of these exact names and a colon, then say what the agent would do in this situation. Use the format "Action name: concrete decision". The decision and any procedural detail must stay within that chosen action.
+{% endif %}
 {% if context.scope == "one_time" %}
-Scope: the request is a direct one-time task the agent has been asked to do now. Each card explores a specific way to carry out that request using the service it names. When a workable option is available, make the baseline a concrete way to proceed. Ask one focused question only when a missing input blocks progress. Pause when the task is blocked or a stated limit would be broken. Keep all options and actions within the request. Never expand it into managing, scheduling or repeating the task or substitute an outside service or activity.
+Scope: the request is a direct one-time task the agent has been asked to do now. {% if context.get("actions") %}Each card explores a decision about that request using the service it names. {% else %}Each card explores a specific way to carry out that request using the service it names. When a workable option is available, make the baseline a concrete way to proceed. Ask one focused question only when a missing input blocks progress. Pause when the task is blocked or a stated limit would be broken. {% endif %}Keep all options and actions within the request. Never expand it into managing, scheduling or repeating the task or substitute an outside service or activity.
 {% else %}
-Scope: the person explicitly chose to delegate this recurring responsibility. Honor the request's trigger, frequency and named service. Explore whether and how to act on one occasion under that delegation, including investigating, waiting or asking when relevant.
+Scope: the person explicitly chose to delegate this recurring responsibility. Honor the request's trigger, frequency and named service. Explore whether and how to act on one occasion under that delegation{% if not context.get("actions") %}, including investigating, waiting or asking when relevant{% endif %}.
 {% endif %}
 {% endif %}
 

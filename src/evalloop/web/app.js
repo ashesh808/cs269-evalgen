@@ -50,6 +50,8 @@ const promptDrafts = new Map();
 const decisionMode = () => S.mode === 'decision';
 const TASK_SETUP_KEY = 'evalloop.task-setup';
 const TASK_SCOPES = { one_time: 'One-time request', recurring: 'Recurring responsibility' };
+const MAX_TASK_ACTIONS = 8;
+const MAX_TASK_ACTION_WORDS = 6;
 let taskSetupDraft = loadTaskSetup();
 
 // ---------- Server ----------
@@ -314,7 +316,10 @@ async function run() {
   const body = { prompt: text };
   if (decisionMode() && (!current || promptChanged || setupChanged)) {
     const context = taskSetup();
-    if (context) body.decision_context = context;
+    if (context) {
+      const { scope, sources, actions = [] } = context;
+      body.decision_context = { scope, sources, actions };
+    }
     if (setupChanged && !promptChanged) body.new_run = true;
   }
   if (await act('/api/run', body) && body.decision_context && S.run?.decision_context) {
@@ -374,7 +379,8 @@ function renderBar() {
 function loadTaskSetup() {
   try {
     const setup = JSON.parse(sessionStorage.getItem(TASK_SETUP_KEY));
-    if (setup && TASK_SCOPES[setup.scope] && Array.isArray(setup.sources) && Array.isArray(setup.facts)) return setup;
+    if (setup && TASK_SCOPES[setup.scope] && Array.isArray(setup.sources) &&
+        (Array.isArray(setup.actions) || Array.isArray(setup.facts))) return setup;
   } catch {
     // Browser storage may be unavailable.
   }
@@ -397,7 +403,8 @@ function taskSetup() {
 function taskSetupChanged() {
   if (!S.run || !taskSetupDraft) return false;
   const signature = (setup) => setup && JSON.stringify([
-    setup.scope, setup.sources.map(({ name, fields }) => [name, fields]), setup.facts.map(({ label, value }) => [label, value]),
+    setup.scope, setup.sources.map(({ name, fields }) => [name, fields]), setup.actions ?? [],
+    (setup.facts ?? []).map(({ label, value }) => [label, value]),
   ]);
   return signature(taskSetupDraft) !== signature(S.run.decision_context);
 }
@@ -413,6 +420,7 @@ function appendTaskInput(container, kind, fields) {
     const next = row.nextElementSibling || row.previousElementSibling;
     row.remove();
     if (kind === 'source') $('task-sources-empty').hidden = !!container.children.length;
+    if (kind === 'action') $('add-task-action').disabled = false;
     (next?.querySelector('input') || container.parentElement.querySelector('.task-inputs-head button')).focus();
   });
   container.append(row);
@@ -428,11 +436,13 @@ function addTaskSource({ name = '', fields = [] } = {}) {
   return input;
 }
 
-function addTaskFact({ label = '', value = '' } = {}) {
-  return appendTaskInput($('task-facts'), 'fact', [
-    { label: 'Fact name', value: label, placeholder: 'Lunch budget' },
-    { label: 'Value', value, placeholder: '$20' },
+function addTaskAction(value = '') {
+  const container = $('task-actions');
+  const input = appendTaskInput(container, 'action', [
+    { label: 'Action name', value, placeholder: 'Place an order' },
   ]);
+  $('add-task-action').disabled = container.children.length >= MAX_TASK_ACTIONS;
+  return input;
 }
 
 function setupTaskContext() {
@@ -443,15 +453,16 @@ function setupTaskContext() {
     if (!setup) return;
     form.elements.scope.value = setup.scope;
     $('task-sources').replaceChildren();
-    $('task-facts').replaceChildren();
+    $('task-actions').replaceChildren();
     $('task-sources-empty').hidden = !!setup.sources.length;
+    $('add-task-action').disabled = false;
     setup.sources.forEach(addTaskSource);
-    setup.facts.forEach(addTaskFact);
+    (setup.actions ?? []).forEach(addTaskAction);
     $('task-setup-status').hidden = !S.run;
     dialog.showModal();
   });
   $('add-task-source').addEventListener('click', () => addTaskSource().focus());
-  $('add-task-fact').addEventListener('click', () => addTaskFact().focus());
+  $('add-task-action').addEventListener('click', () => addTaskAction().focus());
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const rows = (id) => [...$(id).children].map((row) => [...row.querySelectorAll('input')]);
@@ -462,13 +473,21 @@ function setupTaskContext() {
       available.setCustomValidity(fields.length ? '' : 'Enter at least one available field.');
       return { name: valueOf(name), fields };
     });
-    const facts = rows('task-facts').map(([label, value]) => {
-      label.setCustomValidity(valueOf(label) ? '' : 'Enter a fact name.');
-      value.setCustomValidity(valueOf(value) ? '' : 'Enter a value for this fact.');
-      return { label: valueOf(label), value: valueOf(value) };
+    const names = new Set();
+    const actions = rows('task-actions').map(([input]) => {
+      const name = valueOf(input);
+      const key = name.toLowerCase();
+      let error = '';
+      if (!name) error = 'Enter an action name.';
+      else if (name.includes(':')) error = 'Use an action name without a colon.';
+      else if (name.split(' ').length > MAX_TASK_ACTION_WORDS) error = 'Use up to six words.';
+      else if (names.has(key)) error = 'Enter a different action name.';
+      input.setCustomValidity(error);
+      names.add(key);
+      return name;
     });
     if (!form.reportValidity()) return;
-    rememberTaskSetup({ scope: form.elements.scope.value, sources, facts });
+    rememberTaskSetup({ scope: form.elements.scope.value, sources, actions });
     dialog.close();
     renderBar();
     toast(taskSetupChanged() ? 'Setup saved for the next run' : 'Task setup saved');
@@ -605,7 +624,7 @@ function renderIntro() {
   if (decisionMode()) {
     $('view').innerHTML = `
       <section class="screen intro">
-        <p>Give the agent a task, such as ordering lunch. Use Task setup to choose when it applies and what the agent can know.</p>
+        <p>Give the agent a task, such as ordering lunch. Use Task setup to choose its scope, data sources, and available actions.</p>
         <ol>
           <li>Review a hypothetical situation and the agent's proposed decision.</li>
           <li>Rate how strongly you agree or disagree with each decision. New decisions keep coming after each batch.</li>

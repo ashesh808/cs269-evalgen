@@ -1,4 +1,4 @@
-"""One-time tasks and recurring responsibilities use a fixed set of available inputs."""
+"""One-time tasks and recurring responsibilities use fixed inputs and available actions."""
 
 import asyncio
 import json
@@ -10,7 +10,12 @@ import pytest
 from evalloop.config import LoopSettings
 from evalloop.export import decision_policy
 from evalloop.loop import Controller
-from evalloop.scenario import default_decision_context
+from evalloop.scenario import (
+    ScenarioError,
+    default_decision_context,
+    normalize_decision_context,
+    parse_group,
+)
 from evalloop.state import DecisionContext, Run, from_dict
 from evalloop.steps import starter_criteria
 from tests.conftest import FakeChat, text_of
@@ -78,9 +83,66 @@ def gradeable_run(context: DecisionContext, response: dict[str, object]) -> tupl
 def test_default_context_limits_a_fresh_task_to_one_time() -> None:
     setup = default_decision_context()
     setup["sources"].clear()
+    assert "actions" in setup
+    setup["actions"].append("Place order")
     defaults = default_decision_context()
     assert defaults["scope"] == "one_time" and defaults["facts"] == []
+    assert defaults.get("actions") == []
     assert len(defaults["sources"]) == 1
+
+
+def test_configured_actions_guide_starter_and_scenario_generation() -> None:
+    context = normalize_decision_context(
+        {
+            "scope": "one_time",
+            "sources": [{"name": LISTINGS, "fields": ["Price", "Delivery estimate"]}],
+            "actions": ["Place order", "Ask about allergies"],
+        }
+    )
+    reply = family()
+    reply["baseline"]["action"] = "place order: Order the rice bowl through DoorDash."
+    reply["variants"] = [
+        {
+            "target": "action",
+            "index": 0,
+            "field": 0,
+            "value": "Ask about allergies: Check whether the rice bowl ingredients are safe.",
+        }
+    ]
+
+    run, chat = gradeable_run(context, reply)
+
+    assert run.phase == "grading"
+    assert [sample.decision for sample in run.round_samples()] == [
+        "Place order: Order the rice bowl through DoorDash.",
+        "Ask about allergies: Check whether the rice bowl ingredients are safe.",
+    ]
+    for role in ("starter", "scenario"):
+        prompt = text_of(next(messages for label, messages in chat.calls if label == role))
+        assert "Place order" in prompt and "Ask about allergies" in prompt
+    assert from_dict(run.to_dict()).decision_context == context
+
+
+@pytest.mark.parametrize("target", ["baseline", "variant"])
+def test_unconfigured_proposed_actions_are_rejected(target: str) -> None:
+    context = task_context()
+    context["actions"] = ["Place order"]
+    reply = family()
+    reply["baseline"]["action"] = "Place order: Order the rice bowl."
+    if target == "baseline":
+        reply["baseline"]["action"] = "Place order elsewhere: Use another delivery service."
+    else:
+        reply["variants"] = [
+            {
+                "target": "action",
+                "index": 0,
+                "field": 0,
+                "value": "Place order elsewhere: Use another delivery service.",
+            }
+        ]
+
+    with pytest.raises(ScenarioError):
+        parse_group(reply, 2, context)
 
 
 def test_observations_trace_to_enabled_fields_and_user_facts_stay_fixed() -> None:
@@ -139,6 +201,7 @@ def test_unavailable_observations_never_reach_grading(
 def test_no_sources_still_allows_a_decision_under_uncertainty() -> None:
     context = task_context()
     context["sources"].clear()
+    context["actions"] = []
     reply = family()
     reply["baseline"]["options"] = []
     reply["baseline"]["unknown"] = "Whether DoorDash can deliver to the requested address."

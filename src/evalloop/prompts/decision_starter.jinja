@@ -24,6 +24,9 @@ The agent may read only these simulated sources:
 {%- else %}
 The agent has no data source beyond the request and the facts the person provided.
 {%- endif %}
+{%- if context.get("actions") %}
+The person set these available actions: {{ context.actions | tojson }}. Keep the objective and starter hypotheses within those choices. Each action is available for the simulation and expresses no preference by itself.
+{%- endif %}
 {%- if context.facts %}
 Facts "{{ user_source }}" gave:
 {% for fact in context.facts -%}

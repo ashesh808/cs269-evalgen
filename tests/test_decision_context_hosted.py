@@ -44,6 +44,7 @@ def test_default_task_context_is_one_time_and_stays_private(services: hosted.Fak
                 }
             ],
             "facts": [],
+            "actions": [],
         }
         started = first.post("/api/run", json={"prompt": PROMPT, "decision_context": CONTEXT})
         assert started.is_success
@@ -77,6 +78,8 @@ def test_default_task_context_is_one_time_and_stays_private(services: hosted.Fak
         {**CONTEXT, "sources": [{"name": "DoorDash listings", "fields": "Price"}]},
         {**CONTEXT, "sources": [{"name": "Provided by you", "fields": ["Price"]}]},
         {**CONTEXT, "facts": [{"label": "Address"}]},
+        {**CONTEXT, "actions": ["Place order", "place  order"]},
+        {**CONTEXT, "actions": ["Place order: rice bowl"]},
     ],
 )
 def test_invalid_context_does_not_start_a_hosted_run(
@@ -123,7 +126,7 @@ def test_rated_run_preserves_context_until_an_explicit_new_run(
         assert stopped["decision_context"] == CONTEXT
         assert services.workflows[first_job].state == "cancelled"
 
-        changed = {"scope": "recurring", "sources": [], "facts": []}
+        changed = {"scope": "recurring", "sources": [], "actions": ["Place order"]}
         replacement = {"prompt": PROMPT, "decision_context": changed}
         saved = services.sessions[session_id]
         rejected = client.post("/api/run", json=replacement)
@@ -131,7 +134,10 @@ def test_rated_run_preserves_context_until_an_explicit_new_run(
         assert services.sessions[session_id] == saved
         assert len(services.workflows) == 1
 
-        resumed = client.post("/api/run", json={"prompt": PROMPT})
+        resumed = client.post(
+            "/api/run",
+            json={"prompt": PROMPT, "decision_context": {**CONTEXT, "actions": []}},
+        )
         assert resumed.is_success
         resumed_run = resumed.json()["run"]
         assert resumed_run["created_at"] == stopped["created_at"]
@@ -144,9 +150,10 @@ def test_rated_run_preserves_context_until_an_explicit_new_run(
         assert replaced.is_success
         new_run = replaced.json()["run"]
         assert new_run["created_at"] != stopped["created_at"]
-        assert new_run["decision_context"] == changed
+        saved_context = {**changed, "facts": []}
+        assert new_run["decision_context"] == saved_context
         assert new_run["samples"] == []
-        assert services.sessions[session_id][0]["run"]["decision_context"] == changed
+        assert services.sessions[session_id][0]["run"]["decision_context"] == saved_context
 
 
 def test_legacy_decision_run_can_resume_with_its_prior_ratings(services: hosted.FakeCloud) -> None:

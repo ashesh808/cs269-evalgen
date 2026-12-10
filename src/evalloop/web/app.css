@@ -387,6 +387,7 @@ body:has(.decision-grade) .status { margin-bottom: 0.65rem; }
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
   align-items: end; gap: 0.45rem;
 }
+#task-actions .task-input-row { grid-template-columns: minmax(0, 1fr) auto; }
 .task-input-row label { color: var(--subtext1); font-size: 0.8rem; }
 .task-input-row input {
   width: 100%; min-width: 0; background: var(--surface0); border: 1px solid var(--surface2);

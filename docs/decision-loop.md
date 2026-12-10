@@ -82,11 +82,13 @@ actions require their own authorization.
 
 ## Task setup
 
-**Task setup** fixes a one-time or recurring scope, the fields available from each simulated
-source, and facts supplied by the user. A one-time request explores how to carry out the given
-task. A recurring responsibility also explores whether to act on each occasion. Code validates
-source and field labels and keeps user-supplied facts fixed across variants. The prompts guide the
-model to base actions on those inputs and treat unavailable information as unknown.
+**Task setup** fixes a one-time or recurring scope, the fields available from each simulated source,
+and the agent's available actions. A one-time request explores how to carry out the given task. A
+recurring responsibility also explores whether to act on each occasion. When the user configures
+actions, each proposed decision pairs one of those action names with a concrete decision for the
+situation. The controller checks the action name on every baseline and action variant. When the
+list is empty, the model proposes actions based on the task. The controller also validates source
+and field labels, and the prompts guide the model to treat unavailable information as unknown.
 
 ## Implementation
 
