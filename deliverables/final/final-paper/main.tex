@@ -31,17 +31,21 @@
 \email{asheshnepal@ucla.edu}
 
 \begin{abstract}
-People can often recognize a satisfactory output before they can articulate the criteria
-behind that judgment. Evalfinity uses four-level verdicts to infer natural-language criteria
-and exposes the grader to new examples as the task progresses. In Design Loop, criteria at
-two levels guide the next batch of drafts, and probes test whether individual criteria are
-needed. In Decision Loop, controlled variations of hypothetical actions elicit verdicts that
-are compiled into a policy at the end of the run. In a file-explorer icon run, acceptance
-rose from one of eight drafts in each of the first two rounds to eight of eight in round five.
-In an exploratory run on handling calls during sleep, one author rated 24 decisions.
-Three caller-specific rules accounted for seven of the twelve disagreements under the
-system's judge. These runs illustrate how the loop can move toward drafts the grader
-accepts and how learned rules can reflect the examples the system chose to show.
+People can often recognize whether an AI-generated output is satisfactory without being able
+to fully articulate the preferences behind their judgment. This raises the question of
+whether an AI system can learn these preferences through repeated human evaluation and
+whether the resulting criteria converge over time. We introduce Evalfinity, an interactive
+system that infers natural-language criteria from human judgments of generated designs and
+hypothetical agent decisions. Through exploratory experiments, we investigate how repeated
+evaluation influences both the generated outputs and the inferred criteria. While iterative
+refinement increased acceptance from 12.5\% to 100\% in one icon-design experiment, the
+generated designs also became increasingly similar. In a human-rated decision-making
+experiment involving 24 judgments, the system inferred overly specific criteria that
+accounted for only seven of twelve rejected decisions according to an automated evaluator.
+These observations suggest that generating satisfactory outputs and learning generalizable
+human preferences are distinct challenges. More fundamentally, they raise the question of
+whether criteria convergence reflects the stabilization of human preferences or is
+influenced by the examples through which those preferences are elicited.
 \end{abstract}
 
 \begin{CCSXML}
@@ -82,8 +86,8 @@ verdicts and let the grader pin examples they want to retain.
 We distinguish the acceptance of generated examples, stability of the criterion list,
 and the scope of the rules that explain the ratings. For a decision policy, we can ask
 which aspects of a scenario affect the verdict and whether the rules cover cases beyond
-the ones that supported them. We examine these questions in exploratory runs on SVG icons
-and decisions about interruptions during sleep.
+the ones that supported them. We examine these questions in exploratory runs on
+file-explorer icons and decisions about interruptions during sleep.
 
 \section{Related Work}
 
@@ -315,32 +319,24 @@ rules alongside the objective and scope, or explains why the evidence yielded no
 \section{Evaluation}
 \label{sec:evaluation}
 
-We examined three exploratory runs. Two used Design Loop to generate SVG icons. One used
-Decision Loop to decide whether a call should ring while the person was sleeping.
+We examined two exploratory runs. One used Design Loop to generate SVG icons, and the
+other used Decision Loop to decide whether a call should ring while the person was sleeping.
 
-\emph{Design tasks.} The first prompt was “Design an icon for file explorer.” The saved
+\emph{File-explorer icon.} The prompt was “Design an icon for file explorer.” The saved
 Samples view records the drafts and their verdicts. The grader's identity is unknown.
-The second prompt asked for a simple monochrome lunch-delivery icon with a recognizable
-takeaway bag and legibility at 32 pixels. An AI assistant applied a fixed rubric based
-on those three requirements.
 
-The lunch-delivery pilot used GLM-5.3-Flash, four drafts per round, a four-round cap,
-and a two-round stability setting. One unexplained rejection was enough to meet the
-support threshold. The pilot collected 16 grades.
-
-\emph{Calls during sleep.} One author served as the human grader in this exploratory
-author-participant session. The recurring task offered two actions, allowing the call
-to ring and silencing it. A simulated phone supplied caller identity, contact category,
-and repeated calls. Batches contained eight decisions. The scenario model was GPT-6.2
-Sol Fast, and GPT-6.2 Sol proposed and judged criteria. A rule had to be consistent with
-the agreements and explain at least two disagreements.
+\emph{Calls during sleep.} The prompt was “For every incoming phone call while I am
+sleeping, decide whether to allow the call to ring or silence it.” One author served
+as the human grader in this exploratory author-participant session. The recurring task
+offered the two actions in the prompt. A simulated phone supplied caller identity,
+contact category, and repeated calls. Batches contained eight decisions. The scenario
+model was GPT-6.2 Sol Fast, and GPT-6.2 Sol proposed and judged criteria. A rule had
+to be consistent with the agreements and explain at least two disagreements.
 
 \emph{Measurements.} For the file-explorer run, we counted Yes and Hard Yes as
-acceptances among the drafts shown. For the lunch-delivery pilot, we recorded the number
-of active criteria after each update and the app's stop reason. The stop reason matters
-because successive lists of equal length can contain different criteria. For the call
-run, we counted the grades and used the exported judge decisions to see which
-disagreements each rule accounted for.\footnote{The call run export is in
+acceptances among the drafts shown. For the call run, we counted the grades and used
+the exported judge decisions to see which disagreements each rule accounted
+for.\footnote{The call run export is in
 \path{experiment/decision-loop/evalloop-run01-round04}.}
 
 \section{Results}
@@ -376,13 +372,6 @@ The trace therefore captures rising acceptance within the batches shown.
     \bottomrule
   \end{tabular}
 \end{table}
-
-\subsection{Lunch-delivery icon}
-
-The lunch-delivery icon run produced three active criteria in the first round and four
-from the second round onward. A draft with a clock badge received a No, and the update
-added a criterion against a circle in the upper-right corner. The app reported
-convergence after round four.
 
 \subsection{Calls during sleep}
 \label{sec:call-results}
@@ -421,72 +410,66 @@ repetition, while the exported rules describe particular callers and call counts
 
 \section{Discussion}
 
-\begin{itemize}
-  \item \textbf{Criteria learning can become self-reinforcing.} In an early folder-icon
-  run, a dark rounded background and a folder shape explained the same rejections. The
-  update kept the background rule, and filtering kept light icons out of later batches.
-  The grader had fewer chances to accept a light icon and thereby challenge the rule.
+Criteria learning can become self-reinforcing when inferred rules shape the next drafts.
+In an early folder-icon run, a dark rounded background and a folder shape explained the
+same rejections. The update kept the background rule, and filtering kept light icons out
+of later batches. The grader had fewer chances to accept a light icon and challenge the rule.
 
-  \item \textbf{Criteria drift may be partially system-induced.} What the system infers
-  can change as examples enter or leave the evidence window. In a development run, an
-  earlier Hard Yes on a two-bar folder blocked a later proposal for three bars. Once
-  that verdict leaves the window, the same proposal can pass the necessity check.
+The system can also contribute to criteria drift through its evidence window. In a
+development run, an earlier Hard Yes on a two-bar folder blocked a later proposal for
+three bars. Once that verdict leaves the window, the same proposal can pass the necessity
+check even if the grader's preference stays the same.
 
-  \item \textbf{Output convergence does not imply semantic convergence.} All eight
-  file-explorer drafts in round five were accepted, and they shared a dark tile and
-  a landscape thumbnail. Those ratings establish acceptance within that motif. Whether
-  the same criteria explain how the grader would judge a different design remains open.
+Output convergence does not imply semantic convergence. All eight file-explorer drafts
+in round five were accepted, and they shared a dark tile and a landscape thumbnail. Those
+ratings establish acceptance within that motif. Whether the same criteria explain how the
+grader would judge a different design remains open.
 
-  \item \textbf{Decision criteria can overfit specific scenarios.} The call policy
-  described building security, book club contacts, and pharmacy or grocery calls.
-  Each rule met the support threshold within a single family. Cases involving other
-  callers would help determine whether the underlying preference concerns urgency,
-  repeated calls, or something specific to the caller.
+The phone-call policy illustrates how criteria can overfit specific scenarios. The rules
+described building security, book club contacts, and pharmacy or grocery calls. Each rule
+met the support threshold within a single family. Cases involving other callers would help
+determine whether the underlying preference concerns urgency, repeated calls, or the caller.
+The two possible actions also left the grader with a contextual judgment. Deciding whether
+to let a call ring meant weighing possible urgency against an interruption, often without
+knowing why the caller called.
 
-  \item \textbf{Simplifying the rating interface does not necessarily simplify human
-  judgment.} In the call task, the agent chose between ringing and silence. Deciding
-  whether to accept that choice still meant weighing a possible urgent call against
-  an interruption, often without knowing why the caller called.
-\end{itemize}
-
-These are exploratory runs on a small set of tasks. An AI assistant graded the
-lunch-delivery icon pilot using a fixed rubric, and the call session reflects one
-author's judgments. The call policy was checked on the same decisions that supplied
-the evidence for learning, so its coverage describes fit within that run.
+The call session reflects one author's judgments. The system checked the policy on the
+same decisions that supplied the evidence for learning, so the reported coverage describes
+fit within that run.
 
 \section{Future Work}
 
 \emph{To what extent is criteria convergence a property of human preferences,
 and to what extent is it a consequence of the system eliciting them?}
 
-\begin{itemize}
-  \item \textbf{Semantic convergence.} Compare criterion lists across rounds by how they
-  classify a fixed set of held-out examples. This would test whether their meaning
-  stabilizes when the wording or number of rules changes.
-  \item \textbf{Semantic generalization.} Test an admission threshold that requires
-  support from multiple independently generated scenario families. Each family would
-  count once even if several of its variants break the rule. Compare this threshold with
-  the current per-card threshold on held-out caller categories.
-  \item \textbf{Active counterexample generation.} Generate plausible cases that break
-  one current rule, such as silencing a building-security call with different times
-  between retries, and ask the grader when they would accept the decision.
-  \item \textbf{Human versus system-induced criteria drift.} Compare adaptive and fixed
-  sample sequences, with the same cases rated at several points. Changes in those repeated
-  ratings would help distinguish a shift in judgment from a shift in the learned rules.
-  \item \textbf{Cognitive efficiency.} Compare whole-scenario ratings with focused
-  comparisons by measuring grading time, reported effort, and how well each collection
-  of ratings predicts judgments on held-out cases.
-\end{itemize}
+We plan to test semantic convergence by comparing how successive criterion lists classify
+a fixed set of held-out examples. Shared classifications would provide a measure of whether
+the meaning of the criteria stabilizes as their wording or number changes. To study
+generalization, we will test an admission threshold that requires support from multiple
+independently generated scenario families. Each family would count once even if several
+of its variants break the rule. We will compare this threshold with the current per-card
+threshold on held-out caller categories.
+
+We will also generate counterexamples that challenge a current rule. For instance, we
+could propose silencing a building-security call with different times between retries
+and ask when the grader would accept the decision. To distinguish changes in the grader's
+preferences from changes induced by the system, we plan to compare adaptive and fixed
+sample sequences and ask graders to rate the same cases at several points. Changes in
+those ratings can be compared with changes in the inferred rules.
+
+We plan to compare whole-scenario ratings with focused comparisons to measure cognitive
+efficiency. We will record grading time, reported effort, and how well each collection
+of ratings predicts judgments on held-out cases.
 
 \section{Conclusion}
 
 Evalfinity uses verdicts on generated examples to learn rules a grader can inspect.
 Design Loop uses current rules to draft the next batch and tests individual rules with
 probes. Decision Loop asks for ratings on controlled scenarios and checks candidate
-rules before exporting a policy. The icon runs illustrate how approval can rise as
-the system refines its drafts. The call run shows how rules that fit the ratings can
-depend on the scenarios shown. Testing rules on held-out examples and eliciting
-repeated judgments would help establish which preferences persist.
+rules before exporting a policy. In the icon run, approval rose as the drafts became
+more similar. In the call run, the rules that fit the ratings depended on a few scenario
+families. Testing criteria on held-out examples and eliciting repeated judgments would
+help establish which preferences persist.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
