@@ -33,7 +33,7 @@ def _session_path(session_id: str) -> str:
     environment = os.environ.get("VERCEL_ENV", "development")
     if environment not in {"production", "preview", "development"}:
         raise SessionStoreError("Invalid Vercel environment")
-    return f"evalloop/{environment}/{session_id}.json"
+    return f"evalfinity/{environment}/{session_id}.json"
 
 
 async def _credentials() -> tuple[str, str]:

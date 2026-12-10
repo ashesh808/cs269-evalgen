@@ -5,7 +5,7 @@ Renders the jinja prompt templates that sit next to this module
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 ENV = Environment(
-    loader=PackageLoader("evalloop", "prompts"),
+    loader=PackageLoader("evalfinity", "prompts"),
     undefined=StrictUndefined,
     keep_trailing_newline=False,
     autoescape=False,

@@ -13,7 +13,7 @@
   "functions": {
     "app.py": {
       "maxDuration": 300,
-      "includeFiles": "{config.toml,src/evalloop/prompts/**,src/evalloop/web/**}",
+      "includeFiles": "{config.toml,src/evalfinity/prompts/**,src/evalfinity/web/**}",
       "excludeFiles": "{tests/**,experiment/**,**/*.pdf}"
     }
   }

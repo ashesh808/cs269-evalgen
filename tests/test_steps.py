@@ -7,10 +7,10 @@ import json
 
 import pytest
 
-from evalloop.config import LoopSettings
-from evalloop.llm import LLMError, Message
-from evalloop.state import Criterion, Sample
-from evalloop.steps import DraftError, extract, judge, propose, sample_parts
+from evalfinity.config import LoopSettings
+from evalfinity.llm import LLMError, Message
+from evalfinity.state import Criterion, Sample
+from evalfinity.steps import DraftError, extract, judge, propose, sample_parts
 from tests.conftest import RED, FakeChat
 
 

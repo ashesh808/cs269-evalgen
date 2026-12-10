@@ -11,11 +11,11 @@ import json
 import time
 import zipfile
 
-from evalloop.config import LoopSettings
-from evalloop.logic import explains, violations
-from evalloop.state import Run
+from evalfinity.config import LoopSettings
+from evalfinity.logic import explains, violations
+from evalfinity.state import Run
 
-README = """EvalLoop run export
+README = """Evalfinity run export
 
 run.json        the full run: prompt, samples, verdicts, criteria with per-round history, events
 settings.json   the effective loop settings and the overrides set for this run

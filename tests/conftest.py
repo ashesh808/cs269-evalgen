@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from evalloop.config import LoopSettings
-from evalloop.llm import Message
-from evalloop.loop import Controller
+from evalfinity.config import LoopSettings
+from evalfinity.llm import Message
+from evalfinity.loop import Controller
 
 Responder = Callable[[str, list[Message], dict[str, object] | None], str]
 

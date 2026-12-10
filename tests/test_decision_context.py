@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
-from evalloop.config import LoopSettings
-from evalloop.export import decision_policy
-from evalloop.loop import Controller
-from evalloop.scenario import default_decision_context
-from evalloop.state import DecisionContext, Run, from_dict
-from evalloop.steps import starter_criteria
+from evalfinity.config import LoopSettings
+from evalfinity.export import decision_policy
+from evalfinity.loop import Controller
+from evalfinity.scenario import default_decision_context
+from evalfinity.state import DecisionContext, Run, from_dict
+from evalfinity.steps import starter_criteria
 from tests.conftest import FakeChat, text_of
 
 REQUEST = "Get me lunch from DoorDash"

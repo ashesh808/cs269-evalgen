@@ -61,9 +61,21 @@ that produced the ratings.
 
 \maketitle
 
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{first-round}
+  \caption{The first round of a Design Loop run on the prompt ``Make a creative SVG icon for
+    a file manager software.'' The grader accepted two of eight drafts (green borders) and
+    rejected six (red). Evalfinity infers criteria from these verdicts to guide the next
+    round.}
+  \Description{A row of eight different file manager icons in the web application, two
+    bordered green and six bordered red.}
+  \label{fig:teaser}
+\end{figure}
+
 \section{Introduction}
 
-Evaluating generated outputs can bring new requirements into view. Someone asking for a
+Evaluating generated outputs can bring new requirements into view (Figure~\ref{fig:teaser}). Someone asking for a
 file-explorer icon might first care whether it reads as a folder and later reject otherwise
 acceptable examples because of a badge or the spacing of small details. EvalGen documented
 this phenomenon as criteria drift during the construction of LLM
@@ -397,7 +409,20 @@ ones, or by swiping. Criteria were kept out of the grading view, so the current 
 steer verdicts. A separate table lists every criterion with its level, status and history, and
 every sample by round, where verdicts can be changed and samples pinned.
 Table~\ref{tab:loop-variables} lists the loop variables, all of which the person can change during
-a run.
+a run. Figure~\ref{fig:interfaces} shows the grading view in both modes.
+
+\begin{figure}
+  \centering
+  \includegraphics[height=0.36\linewidth]{design-loop}\hspace{1em}%
+  \includegraphics[height=0.36\linewidth]{decision-loop}
+  \caption{The grading view in Design Loop (left), showing one SVG draft, and in Decision
+    Loop (right), showing a simulated scenario and a proposed action. Both offer the same
+    four verdicts.}
+  \Description{Two screenshots side by side. The first shows an icon of a takeaway bag with a
+    clock badge. The second shows a lunch scenario with a budget, a time limit, two food
+    options and a proposed order. Each has four verdict buttons underneath.}
+  \label{fig:interfaces}
+\end{figure}
 
 \subsection{Decision Loop}
 \label{sec:decision-loop}
@@ -436,12 +461,13 @@ as \textit{Must} and \textit{Must not} statements alongside the objective and sc
 \section{Evaluation}
 \label{sec:evaluation}
 
-We examined four exploratory runs from the presentation and the accompanying run notes.
-Two used Design Loop to generate SVG icons. Two used versions of Decision Loop to propose
+We examined five exploratory runs from the presentation and the accompanying run notes.
+Three used Design Loop to generate SVG icons. Two used versions of Decision Loop to propose
 actions from simulated DoorDash listings.
 
 \emph{Design tasks.} The first prompt was “Design an icon for file explorer.” The saved
 Samples view records the drafts and their verdicts. The grader's identity is unknown.
+We also report the Samples view of a second, nine-round file-explorer run.
 The second prompt asked for a simple monochrome lunch-delivery icon with a recognizable
 takeaway bag and legibility at 32 pixels. An AI assistant applied a fixed rubric based
 on those three requirements.
@@ -496,6 +522,26 @@ The trace therefore captures rising acceptance within the batches shown.
     \bottomrule
   \end{tabular}
 \end{table}
+
+A second, longer run on a file-explorer icon shows a less steady path
+(Figure~\ref{fig:folder-convergence}). Rounds one to three accepted three, two, and none of
+eight drafts. Round four accepted six after the drafts moved to a folder on a blue square,
+and round five accepted one. Rounds six to eight accepted seven, seven, and six drafts that
+were close to identical. The grader still rejected some of them, including three of the five
+rated drafts in round nine. The drafts therefore settled on one design
+while the verdicts on small details kept varying.
+
+\begin{figure}
+  \centering
+  \includegraphics[width=0.85\linewidth]{file-explorer-convergence}
+  \caption{Nine rounds of a second file-explorer icon run. The counts beside each round are
+    hard no and no (top), then yes and hard yes (bottom). Faded rounds have aged out of the
+    coarse window. Three drafts in round nine are ungraded.}
+  \Description{A grid of icons in nine rows of eight. The first three rows show varied folder
+    designs, mostly rejected. Rows four and five show white folders on blue squares. Rows six
+    to nine are nearly identical white folders with text lines on blue squares.}
+  \label{fig:folder-convergence}
+\end{figure}
 
 \subsection{Short convergence pilots}
 

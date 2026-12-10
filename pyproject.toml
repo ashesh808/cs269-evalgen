@@ -1,5 +1,5 @@
 [project]
-name = "evalloop"
+name = "evalfinity"
 version = "0.1.0"
 description = "Distills preferences into must and must-not criteria from boolean verdicts on drafts"
 readme = "README.md"
@@ -34,30 +34,30 @@ build-backend = "uv_build"
 required-version = ">=0.13.5"
 
 [tool.uv.build-backend]
-module-name = "evalloop"
+module-name = "evalfinity"
 
 [[tool.vercel.workflows]]
 entrypoint = "flows:workflows"
 
 # Later pipeline stages may import earlier ones, never the reverse
 [tool.importlinter]
-root_package = "evalloop"
+root_package = "evalfinity"
 
 [[tool.importlinter.contracts]]
 name = "Pipeline stages"
 type = "layers"
 layers = [
-  "evalloop.app",
-  "evalloop.export",
-  "evalloop.loop",
-  "evalloop.steps",
-  "evalloop.scenario",
-  "evalloop.render",
-  "evalloop.logic",
-  "evalloop.state",
-  "evalloop.llm",
-  "evalloop.prompts",
-  "evalloop.config",
+  "evalfinity.app",
+  "evalfinity.export",
+  "evalfinity.loop",
+  "evalfinity.steps",
+  "evalfinity.scenario",
+  "evalfinity.render",
+  "evalfinity.logic",
+  "evalfinity.state",
+  "evalfinity.llm",
+  "evalfinity.prompts",
+  "evalfinity.config",
 ]
 
 [tool.ruff]

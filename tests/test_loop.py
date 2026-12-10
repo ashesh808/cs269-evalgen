@@ -9,9 +9,9 @@ from itertools import cycle
 
 import pytest
 
-from evalloop.llm import LLMError
-from evalloop.loop import Controller, LoopError
-from evalloop.state import Criterion
+from evalfinity.llm import LLMError
+from evalfinity.loop import Controller, LoopError
+from evalfinity.state import Criterion
 from tests.conftest import BLUE, RED, FakeChat, color_world, text_of
 
 

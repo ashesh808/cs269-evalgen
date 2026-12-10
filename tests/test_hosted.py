@@ -13,11 +13,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from evalloop import cloud
-from evalloop.cloud_store import SessionConflict
-from evalloop.state import from_dict
+from evalfinity import cloud
+from evalfinity.cloud_store import SessionConflict
+from evalfinity.state import from_dict
 
-BASE_URL = "https://evalloop.example"
+BASE_URL = "https://evalfinity.example"
 SESSION_SECRET = "test-only-signing-key-for-browser-sessions"
 DRAFT_CALLS = '{"role": "draft", "text": "checkpointed draft"}\n'
 
@@ -83,8 +83,8 @@ class FakeCloud:
 @pytest.fixture
 def services(monkeypatch: pytest.MonkeyPatch) -> FakeCloud:
     backend = FakeCloud()
-    monkeypatch.delenv("EVALLOOP_CLASS_CODE", raising=False)
-    monkeypatch.setenv("EVALLOOP_SESSION_SECRET", SESSION_SECRET)
+    monkeypatch.delenv("EVALFINITY_CLASS_CODE", raising=False)
+    monkeypatch.setenv("EVALFINITY_SESSION_SECRET", SESSION_SECRET)
     monkeypatch.setattr(cloud, "read_session", backend.read)
     monkeypatch.setattr(cloud, "write_session", backend.write)
     monkeypatch.setattr(cloud, "start", backend.start)
@@ -121,7 +121,7 @@ def test_public_app_opens_a_session_and_catalog_is_stateless(
         assert cloud.COOKIE not in client.cookies
 
         page = client.get("/", follow_redirects=False)
-        assert page.is_success and "<title>EvalLoop</title>" in page.text
+        assert page.is_success and "<title>Evalfinity</title>" in page.text
         assert page.headers["Cache-Control"] == "private, no-store"
         session_id = signed_session(client)
         assert client.get("/api/state").json()["run"] is None
@@ -134,7 +134,7 @@ def test_tampered_cookie_starts_a_fresh_private_session(services: FakeCloud) -> 
         session_id = open_session(client)
         assert client.post("/api/run", json={"prompt": "private prompt"}).is_success
         client.cookies.clear()
-        client.cookies.set(cloud.COOKIE, f"{session_id}.{'0' * 64}", domain="evalloop.example")
+        client.cookies.set(cloud.COOKIE, f"{session_id}.{'0' * 64}", domain="evalfinity.example")
         assert open_session(client) != session_id
         assert services.sessions[session_id][0]["run"]["prompt"] == "private prompt"
 

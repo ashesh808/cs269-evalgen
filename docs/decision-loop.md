@@ -90,7 +90,7 @@ model to base actions on those inputs and treat unavailable information as unkno
 
 ## Implementation
 
-- [Scenario validation and controlled variations](../src/evalloop/scenario.py)
-- [Generation, inference, and evaluation calls](../src/evalloop/steps.py)
-- [Evidence selection](../src/evalloop/state.py) and [criterion checks](../src/evalloop/logic.py)
-- [Batch progression and finishing](../src/evalloop/loop.py) and [policy export](../src/evalloop/export.py)
+- [Scenario validation and controlled variations](../src/evalfinity/scenario.py)
+- [Generation, inference, and evaluation calls](../src/evalfinity/steps.py)
+- [Evidence selection](../src/evalfinity/state.py) and [criterion checks](../src/evalfinity/logic.py)
+- [Batch progression and finishing](../src/evalfinity/loop.py) and [policy export](../src/evalfinity/export.py)

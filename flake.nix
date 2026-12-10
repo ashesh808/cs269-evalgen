@@ -1,5 +1,5 @@
 {
-  description = "EvalLoop";
+  description = "Evalfinity";
   inputs.nixpkgs.url = "github:nixos/nixpkgs/332be32d7d0c4a8958a51915e145e99171b16107";
   outputs = { self, nixpkgs }:
   let
@@ -15,7 +15,7 @@
         black
         pyright
       ];
-      DEV_SHELL = "EvalLoop";
+      DEV_SHELL = "Evalfinity";
       UV_PYTHON = "${pkgs.python314}/bin/python3";
       UV_PYTHON_DOWNLOADS = "never";
       shellHook = ''

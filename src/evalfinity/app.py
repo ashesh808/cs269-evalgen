@@ -12,12 +12,12 @@ from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from evalloop.config import describe
-from evalloop.export import build_zip, decision_policy
-from evalloop.llm import CallHistory, LLMClient, LLMError
-from evalloop.loop import Controller, LoopError
-from evalloop.scenario import default_decision_context, normalize_decision_context
-from evalloop.state import Mode
+from evalfinity.config import describe
+from evalfinity.export import build_zip, decision_policy
+from evalfinity.llm import CallHistory, LLMClient, LLMError
+from evalfinity.loop import Controller, LoopError
+from evalfinity.scenario import default_decision_context, normalize_decision_context
+from evalfinity.state import Mode
 
 WEB = Path(__file__).parent / "web"
 
@@ -72,10 +72,10 @@ class ActiveModeChanged(LoopError):
 
 
 async def get_session(request: Request) -> AppSession:
-    session: AppSession = getattr(request.state, "evalloop_session", None) or (
-        request.app.state.evalloop_session
+    session: AppSession = getattr(request.state, "evalfinity_session", None) or (
+        request.app.state.evalfinity_session
     )
-    mode = request.headers.get("x-evalloop-mode")
+    mode = request.headers.get("x-evalfinity-mode")
     if (
         request.method not in {"GET", "HEAD", "OPTIONS"}
         and mode
@@ -104,9 +104,9 @@ def create_app(
     Returns:
         The FastAPI app, with the UI mounted at the root.
     """
-    app = FastAPI(title="EvalLoop")
+    app = FastAPI(title="Evalfinity")
     if controller is not None:
-        app.state.evalloop_session = AppSession(controller, calls)
+        app.state.evalfinity_session = AppSession(controller, calls)
 
     @app.exception_handler(LoopError)
     async def loop_error(_: Request, error: LoopError) -> JSONResponse:
@@ -273,7 +273,7 @@ def create_app(
             calls.read() if calls else "",
             controller.past,
         )
-        name = f"evalloop-run{run.number:02d}-round{run.round:02d}.zip"
+        name = f"evalfinity-run{run.number:02d}-round{run.round:02d}.zip"
         headers = {"Content-Disposition": f'attachment; filename="{name}"'}
         chunks = (data[offset : offset + 64 * 1024] for offset in range(0, len(data), 64 * 1024))
         return StreamingResponse(chunks, media_type="application/zip", headers=headers)

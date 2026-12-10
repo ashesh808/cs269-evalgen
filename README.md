@@ -1,18 +1,18 @@
-# EvalLoop
+# Evalfinity
 
-EvalLoop extends [EvalGen](https://arxiv.org/abs/2404.12272) in one direction: the person never reads or confirms criteria.
+Evalfinity extends [EvalGen](https://arxiv.org/abs/2404.12272) in one direction: the person never reads or confirms criteria.
 They only grade drafts, round after round, as hard no, no, yes or hard yes.
 The system proposes must and must-not criteria from those verdicts, keeps the ones no positive breaks, and drafts the next round under them.
 The LLM only drafts, proposes and answers true or false; every count and decision is made in code.
 
 The history of the design, run by run, is in `data/logs/ITERATIONS.md`.
-The site's logo is a draft from one EvalLoop run, `src/evalloop/web/logo.svg`.
+The site's logo is a draft from one Evalfinity run, `src/evalfinity/web/logo.svg`.
 
 ## Repository map
 
 | Path | What's there |
 | --- | --- |
-| [`src/evalloop/`](src/evalloop/) | Application, prompts, and web interface |
+| [`src/evalfinity/`](src/evalfinity/) | Application, prompts, and web interface |
 | [`scripts/`](scripts/) and [`tests/`](tests/) | Local entry point and tests |
 | [`docs/`](docs/) | Design Loop and Decision Loop algorithms and pseudocode |
 | [`experiment/`](experiment/) | Earlier EvalGen study prompts, exports, and samples |
@@ -78,7 +78,7 @@ Scan the facts, compare the available options, and rate the **Proposed Decision*
 you need the steps behind an action. Use **Hard No** or **No** when you disagree, and **Yes** or
 **Hard Yes** when you agree. Both kinds of No count as negative evidence.
 
-When a run starts, EvalLoop writes a short domain name, an objective, and a fixed set of starter
+When a run starts, Evalfinity writes a short domain name, an objective, and a fixed set of starter
 criteria for your task. The situations test that same set of hypotheses throughout grading.
 
 **Decisions per batch** sets how many cards to rate before the next batch starts automatically.
@@ -86,7 +86,7 @@ Nearby cards compare a baseline with variations that each change one fact, optio
 unknown, or proposed action. Later batches can explore exceptions and interactions. You can rate
 cards as they arrive and revise earlier ratings from the table.
 
-Press **I'm done** at any point to stop generating decisions. EvalLoop infers the policy from every
+Press **I'm done** at any point to stop generating decisions. Evalfinity infers the policy from every
 decision you rated, including any ratings in the current batch. It tests the starter criteria and
 proposes new criteria from your ratings. A criterion enters the policy if it fits your agreements
 and explains enough of your disagreements. When evidence is too sparse, the policy explains why it
@@ -111,7 +111,7 @@ with new batches when you press run.
 ## Settings
 
 The settings popup lists every loop variable with its default, and an empty field means the default.
-Defaults live in `src/evalloop/config.py` and can be changed in the `[Loop]` block of `config.toml`.
+Defaults live in `src/evalfinity/config.py` and can be changed in the `[Loop]` block of `config.toml`.
 
 | group | variables |
 | --- | --- |
@@ -123,7 +123,7 @@ The local server renders SVG drafts to PNG with ImageMagick.
 
 ## Classroom deployment
 
-The classroom site is deployed with the Vercel CLI. [Open EvalLoop](https://cs269-evalloop.vercel.app)
+The classroom site is deployed with the Vercel CLI. [Open Evalfinity](https://cs269-evalloop.vercel.app)
 Git pushes to `main` skip automatic Vercel deployments because this repository is linked to the
 earlier EvalGen project.
 
@@ -133,7 +133,7 @@ Private Blob stores the run data, and Vercel Workflow continues drafting and jud
 The hosted app uses Vercel AI Gateway with project OIDC and renders SVG drafts with the bundled renderer.
 Choosing a text-only Gateway model selects SVG source for judging.
 
-Link a private Blob store and set `BLOB_STORE_ID` and `EVALLOOP_SESSION_SECRET` in the deployment
+Link a private Blob store and set `BLOB_STORE_ID` and `EVALFINITY_SESSION_SECRET` in the deployment
 environment. Keep the signing secret private.
 
 ## Export

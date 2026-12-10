@@ -9,8 +9,8 @@ from collections.abc import Callable
 
 from fastapi.testclient import TestClient
 
-from evalloop.app import create_app
-from evalloop.loop import Controller
+from evalfinity.app import create_app
+from evalfinity.loop import Controller
 from tests.conftest import FakeChat
 
 

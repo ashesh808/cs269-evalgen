@@ -1,4 +1,4 @@
-"""Read the public AI Gateway catalog for EvalLoop's language models."""
+"""Read the public AI Gateway catalog for Evalfinity's language models."""
 
 import re
 import time

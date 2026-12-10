@@ -7,8 +7,8 @@ from copy import deepcopy
 import pytest
 from fastapi.testclient import TestClient
 
-from evalloop import cloud, cloud_store, cloud_worker
-from evalloop.llm import Message
+from evalfinity import cloud, cloud_store, cloud_worker
+from evalfinity.llm import Message
 from tests import test_hosted as hosted
 from tests.conftest import text_of
 

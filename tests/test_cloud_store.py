@@ -7,7 +7,7 @@ from collections.abc import Callable
 import httpx
 import pytest
 
-from evalloop import cloud_store
+from evalfinity import cloud_store
 
 
 @pytest.fixture
@@ -40,7 +40,7 @@ def test_read_session_uses_private_origin_and_preserves_etag(
         assert request.headers["Accept-Encoding"] == "identity"
         if request.url.path.endswith("/missing.json"):
             return httpx.Response(404)
-        assert request.url.path == "/evalloop/preview/session_123.json"
+        assert request.url.path == "/evalfinity/preview/session_123.json"
         return httpx.Response(200, json={"run": None}, headers={"ETag": '"blob-1"'})
 
     configure_blob(handler)
@@ -57,7 +57,7 @@ def test_write_session_uses_create_only_or_compare_and_swap(
         assert request.method == "PUT"
         assert request.url.host == "vercel.com"
         assert request.url.path == "/api/blob/"
-        assert request.url.params["pathname"] == "evalloop/preview/session_123.json"
+        assert request.url.params["pathname"] == "evalfinity/preview/session_123.json"
         assert request.headers["x-vercel-blob-store-id"] == "durable123"
         assert request.headers["x-vercel-blob-access"] == "private"
         assert request.headers["Authorization"] == "Bearer test-token"

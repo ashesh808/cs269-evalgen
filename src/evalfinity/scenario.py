@@ -10,7 +10,7 @@ whole. Optional procedural detail is for the UI only and never enters the canoni
 import copy
 from typing import cast
 
-from evalloop.state import (
+from evalfinity.state import (
     ContextFact,
     ContextSource,
     DecisionContext,

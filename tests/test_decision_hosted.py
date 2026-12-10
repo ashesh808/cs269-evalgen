@@ -11,10 +11,10 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 
-from evalloop import cloud, cloud_store, cloud_worker
-from evalloop.cloud_store import SessionConflict
-from evalloop.llm import Message
-from evalloop.state import Criterion, from_dict
+from evalfinity import cloud, cloud_store, cloud_worker
+from evalfinity.cloud_store import SessionConflict
+from evalfinity.llm import Message
+from evalfinity.state import Criterion, from_dict
 from tests import test_hosted as hosted
 from tests.conftest import judged_samples
 
@@ -42,7 +42,7 @@ def test_mode_selection_is_saved_before_starting_a_run(services: hosted.FakeClou
 
         saved = services.sessions[session_id]
         stale = first.post(
-            "/api/run", json={"prompt": "Draw a square"}, headers={"X-EvalLoop-Mode": "design"}
+            "/api/run", json={"prompt": "Draw a square"}, headers={"X-Evalfinity-Mode": "design"}
         )
         assert stale.status_code == 409
         assert stale.json()["mode_changed"] is True

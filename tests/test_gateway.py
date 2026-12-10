@@ -6,7 +6,7 @@ from collections.abc import Callable
 import httpx
 import pytest
 
-from evalloop import gateway
+from evalfinity import gateway
 
 IMAGE_MODEL = {
     "id": "sample/with-vision",

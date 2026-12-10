@@ -1,12 +1,12 @@
-% The final presentation, in the EvalLoop web app's dark theme from evalloop-theme.sty
+% The final presentation, in the Evalfinity web app's dark theme from evalfinity-theme.sty
 % Build: pdflatex -jobname=final_presentation main.tex
 \documentclass[aspectratio=169, 10pt, t, xcolor=table]{beamer}
 
-\usepackage{evalloop-theme}
+\usepackage{evalfinity-theme}
 \usepackage[noend]{algpseudocode}
 
 \venue{UCLA CS 269}
-\title{EvalLoop}
+\title{Evalfinity}
 \author{Ashesh Nepal and KK Thuwajit}
 \institute{UCLA CS 269}
 
@@ -32,7 +32,7 @@
   \begin{minipage}[c]{12mm}{\bfseries\fontsize{24}{28}\selectfont\color{elorange}\##1}\end{minipage}%
   \begin{minipage}[c]{\dimexpr\linewidth-12mm}{\RaggedRight\bfseries\fontsize{17}{21}\selectfont\color{elbright}#2\par}\end{minipage}}
 
-% The EvalLoop loop as pseudocode, at a font size and leading given in points
+% The Evalfinity loop as pseudocode, at a font size and leading given in points
 \algrenewcommand\alglinenumber[1]{{\color{elmuted}#1}}
 \algrenewcommand\algorithmiccomment[1]{\hfill{\color{elmuted}\(\triangleright\) #1}}
 \algrenewcommand\algorithmicfor{\textbf{\color{elorange}for}}
@@ -118,7 +118,7 @@
     \vskip5mm
     \begin{minipage}[c]{16mm}\includegraphics[width=16mm]{assets/logo}\end{minipage}\hskip4mm%
     \begin{minipage}[c]{0.8\textwidth}
-      {\RaggedRight\bfseries\fontsize{30}{34}\selectfont\color{elbright}EvalLoop\par}
+      {\RaggedRight\bfseries\fontsize{30}{34}\selectfont\color{elbright}Evalfinity\par}
     \end{minipage}
     \vskip6mm
     \tikz\fill[elamber] (0, 0) rectangle (13mm, 0.8mm);
@@ -159,7 +159,7 @@
   \statement{Hypothesis}{Humans develop \textcolor{elamber}{sufficient} conditions\\as criteria over time, and we can\\approximate them by learning\\\textcolor{elamber}{necessary} conditions.}
 \end{frame}
 
-\kicker{EvalLoop}
+\kicker{Evalfinity}
 
 \begin{frame}{Solution}
   \vskip4mm

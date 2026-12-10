@@ -7,7 +7,7 @@ Accepted samples decide whether a criterion is necessary, rejected ones only whe
 
 from collections.abc import Mapping
 
-from evalloop.state import Criterion, Sample
+from evalfinity.state import Criterion, Sample
 
 Cells = Mapping[str, Mapping[str, bool | None]]
 

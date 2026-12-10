@@ -14,8 +14,8 @@ from typing import Any, Protocol, TypedDict, cast
 from openai import APIError, AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
-from evalloop.config import LLMConfig
-from evalloop.gateway import GatewayCatalogError, GatewayModel, gateway_models
+from evalfinity.config import LLMConfig
+from evalfinity.gateway import GatewayCatalogError, GatewayModel, gateway_models
 
 Message = dict[str, Any]
 CallLogger = Callable[[dict[str, object]], None]

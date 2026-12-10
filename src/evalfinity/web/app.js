@@ -1,4 +1,4 @@
-// EvalLoop page: polls the run state, grades drafts card by card, and renders the popups
+// Evalfinity page: polls the run state, grades drafts card by card, and renders the popups
 // Criteria stay out of the grading view on purpose, so verdicts are not steered by the list
 
 const ICONS = {
@@ -48,7 +48,7 @@ const rendering = new Set();
 const gradesInFlight = new Set();
 const promptDrafts = new Map();
 const decisionMode = () => S.mode === 'decision';
-const TASK_SETUP_KEY = 'evalloop.task-setup';
+const TASK_SETUP_KEY = 'evalfinity.task-setup';
 const TASK_SCOPES = { one_time: 'One-time request', recurring: 'Recurring responsibility' };
 let taskSetupDraft = loadTaskSetup();
 
@@ -57,7 +57,7 @@ let taskSetupDraft = loadTaskSetup();
 async function api(path, body, method) {
   const options = { method: method || (body === undefined ? 'GET' : 'POST'), headers: {} };
   if (stateLoaded && !['GET', 'HEAD'].includes(options.method)) {
-    options.headers['X-EvalLoop-Mode'] = S.mode;
+    options.headers['X-Evalfinity-Mode'] = S.mode;
   }
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
@@ -1032,11 +1032,11 @@ function setting(name) {
 
 // The table dialog has two views, remembered per browser: criteria x samples, or rounds x samples
 let tableView = 'criteria';
-try { tableView = localStorage.getItem('evalloop-table-view') || 'criteria'; } catch (error) { /* storage blocked */ }
+try { tableView = localStorage.getItem('evalfinity-table-view') || 'criteria'; } catch (error) { /* storage blocked */ }
 
 function setTableView(view) {
   tableView = view;
-  try { localStorage.setItem('evalloop-table-view', view); } catch (error) { /* storage blocked */ }
+  try { localStorage.setItem('evalfinity-table-view', view); } catch (error) { /* storage blocked */ }
   openTable();
 }
 

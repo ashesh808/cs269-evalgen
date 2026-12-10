@@ -2,8 +2,8 @@
 Tests the boolean update rules on hand-built tables
 """
 
-from evalloop.logic import explains, follows, necessary, predicted, unexplained
-from evalloop.state import Criterion, Run, Sample
+from evalfinity.logic import explains, follows, necessary, predicted, unexplained
+from evalfinity.state import Criterion, Run, Sample
 
 MUST = Criterion("c1", "must", "a circle", 1)
 MUST_NOT = Criterion("c2", "must_not", "text", 1)

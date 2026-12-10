@@ -17,9 +17,9 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
-from evalloop.config import LoopSettings, Value, coerce, resolve
-from evalloop.llm import CallHistory, Chat, LLMError
-from evalloop.logic import (
+from evalfinity.config import LoopSettings, Value, coerce, resolve
+from evalfinity.llm import CallHistory, Chat, LLMError
+from evalfinity.logic import (
     explains,
     follows,
     is_duplicate,
@@ -27,15 +27,15 @@ from evalloop.logic import (
     unexplained,
     violations,
 )
-from evalloop.render import render_png
-from evalloop.scenario import (
+from evalfinity.render import render_png
+from evalfinity.scenario import (
     GROUP_SIZE,
     ScenarioError,
     default_decision_context,
     normalize_decision_context,
     situation_text,
 )
-from evalloop.state import (
+from evalfinity.state import (
     BUSY,
     MODES,
     Criterion,
@@ -47,7 +47,7 @@ from evalloop.state import (
     decision_text,
     from_dict,
 )
-from evalloop.steps import (
+from evalfinity.steps import (
     DraftError,
     draft,
     generate_scenarios,

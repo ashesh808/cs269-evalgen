@@ -1,9 +1,9 @@
 # src
 
-The `evalloop` package, one module per stage, with the layer order enforced by `lint-imports`.
+The `evalfinity` package, one module per stage, with the layer order enforced by `lint-imports`.
 
 ```
-evalloop/
+evalfinity/
 ├── config.py    config.toml and the loop variables the settings popup edits
 ├── prompts/     jinja prompts for drafting, proposing and judging
 ├── llm.py       one client per provider, thinking switches, schema replies and the call log

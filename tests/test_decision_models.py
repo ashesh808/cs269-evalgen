@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from evalloop.config import DecisionRole, LoopSettings, coerce, describe, load_settings, resolve
+from evalfinity.config import DecisionRole, LoopSettings, coerce, describe, load_settings, resolve
 
 
 @pytest.mark.parametrize("role", ["scenario", "inference", "evaluation"])

@@ -1,5 +1,5 @@
 """
-Launches the EvalLoop web app against the LLM provider in config.toml
+Launches the Evalfinity web app against the LLM provider in config.toml
 """
 
 import argparse
@@ -8,10 +8,10 @@ from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
 
-from evalloop.app import create_app
-from evalloop.config import load_settings
-from evalloop.llm import CallLog, LLMClient
-from evalloop.loop import Controller
+from evalfinity.app import create_app
+from evalfinity.config import load_settings
+from evalfinity.llm import CallLog, LLMClient
+from evalfinity.loop import Controller
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,7 +30,7 @@ def main() -> None:
     client = LLMClient(settings.llm, calls)
     controller = Controller(client, settings.loop, ROOT / settings.paths.run_file, calls)
     app = create_app(controller, calls, client)
-    print(f"EvalLoop on http://{settings.server.host}:{settings.server.port}")
+    print(f"Evalfinity on http://{settings.server.host}:{settings.server.port}")
     uvicorn.run(app, host=settings.server.host, port=settings.server.port)
 
 

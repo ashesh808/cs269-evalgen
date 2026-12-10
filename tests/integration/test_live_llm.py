@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 from dotenv import load_dotenv
 
-from evalloop.config import load_settings
-from evalloop.llm import LLMClient
-from evalloop.state import Criterion, Sample
-from evalloop.steps import draft, judge
+from evalfinity.config import load_settings
+from evalfinity.llm import LLMClient
+from evalfinity.state import Criterion, Sample
+from evalfinity.steps import draft, judge
 
 ROOT = Path(__file__).resolve().parents[2]
 

@@ -12,11 +12,11 @@ from vercel.oidc import VercelOidcTokenError
 from vercel.oidc.aio import get_vercel_oidc_token
 from vercel.workflow import SandboxPolicy, Workflows
 
-from evalloop.config import LoopSettings, Settings, Value, load_settings
-from evalloop.llm import CallLogger, LLMClient, LLMError, Message
-from evalloop.loop import Controller, LoopError
-from evalloop.state import BUSY, Run, Sample, from_dict
-from evalloop.steps import DraftError
+from evalfinity.config import LoopSettings, Settings, Value, load_settings
+from evalfinity.llm import CallLogger, LLMClient, LLMError, Message
+from evalfinity.loop import Controller, LoopError
+from evalfinity.state import BUSY, Run, Sample, from_dict
+from evalfinity.steps import DraftError
 
 CONFIG_PATH = Path(__file__).parents[2] / "config.toml"
 GATEWAY_URL = "https://ai-gateway.vercel.sh/v1"
@@ -26,12 +26,12 @@ workflows = Workflows(
     sandbox_policy=SandboxPolicy(
         passthrough_modules=frozenset(
             {
-                "evalloop.config",
-                "evalloop.llm",
-                "evalloop.loop",
-                "evalloop.scenario",
-                "evalloop.state",
-                "evalloop.steps",
+                "evalfinity.config",
+                "evalfinity.llm",
+                "evalfinity.loop",
+                "evalfinity.scenario",
+                "evalfinity.state",
+                "evalfinity.steps",
             }
         )
     )
@@ -74,7 +74,7 @@ class ModelResult(TypedDict):
 
 @workflows.step
 async def read_phase(session_id: str, job_id: str) -> PhaseSnapshot | None:
-    from evalloop.cloud_store import read_session
+    from evalfinity.cloud_store import read_session
 
     record, _ = await read_session(session_id)
     job = record.get("job")
@@ -124,7 +124,7 @@ async def call_model(
 
 @workflows.step
 async def rasterize(svg: str) -> str | None:
-    from evalloop.render import render_hosted_png
+    from evalfinity.render import render_hosted_png
 
     return await render_hosted_png(svg)
 
@@ -182,7 +182,7 @@ class ReplayRun(Run):
 async def publish_phase(
     session_id: str, job_id: str, run_data: dict[str, object], calls: str, finished: bool
 ) -> bool:
-    from evalloop.cloud_store import SessionConflict, read_session, write_session
+    from evalfinity.cloud_store import SessionConflict, read_session, write_session
 
     run = from_dict(run_data)
     for attempt in range(10):

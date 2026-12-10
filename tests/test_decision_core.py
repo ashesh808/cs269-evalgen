@@ -16,11 +16,11 @@ from pathlib import Path
 
 import pytest
 
-from evalloop.config import LoopSettings
-from evalloop.export import build_zip, decision_policy
-from evalloop.llm import CallLog, LLMError, Message
-from evalloop.loop import Controller, LoopError
-from evalloop.state import Criterion, Run, Sample, decision_text, from_dict
+from evalfinity.config import LoopSettings
+from evalfinity.export import build_zip, decision_policy
+from evalfinity.llm import CallLog, LLMError, Message
+from evalfinity.loop import Controller, LoopError
+from evalfinity.state import Criterion, Run, Sample, decision_text, from_dict
 from tests.conftest import FakeChat, Responder, judged_samples, text_of
 
 ASK = "Asks the human first when the stakes are unclear."

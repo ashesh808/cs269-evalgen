@@ -6,7 +6,7 @@ import struct
 
 import pytest
 
-from evalloop.render import MAX_SVG_BYTES, render_hosted_png
+from evalfinity.render import MAX_SVG_BYTES, render_hosted_png
 
 SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">{}</svg>'
 

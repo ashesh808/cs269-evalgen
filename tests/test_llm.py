@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from openai.types.chat import ChatCompletion
 
-from evalloop.config import LLMConfig, Provider
-from evalloop.gateway import GatewayCatalogError, GatewayModel
-from evalloop.llm import LLMClient, Message, style_body
+from evalfinity.config import LLMConfig, Provider
+from evalfinity.gateway import GatewayCatalogError, GatewayModel
+from evalfinity.llm import LLMClient, Message, style_body
 
 
 def test_style_body_toggles_thinking_per_server() -> None:
@@ -135,7 +135,7 @@ def test_gateway_uses_model_capabilities_with_images_and_schema(
         catalog = AsyncMock(return_value=(capabilities,))
     with (
         patch.object(client._client.chat.completions, "create", create),
-        patch("evalloop.llm.gateway_models", catalog),
+        patch("evalfinity.llm.gateway_models", catalog),
     ):
         result = asyncio.run(
             client.chat(
@@ -183,7 +183,7 @@ def test_gateway_catalog_uses_existing_model_response_shape() -> None:
         "max_tokens": None,
     }
     client = LLMClient(LLMConfig(provider=Provider(style="gateway")))
-    with patch("evalloop.llm.gateway_models", AsyncMock(return_value=(model,))):
+    with patch("evalfinity.llm.gateway_models", AsyncMock(return_value=(model,))):
         assert asyncio.run(client.models()) == [
             {"id": "provider/model", "image": True, "name": "Example model"}
         ]

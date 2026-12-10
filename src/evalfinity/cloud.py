@@ -16,14 +16,14 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from vercel.headers import set_headers
 from vercel.workflow import get_run, start
 
-from evalloop.app import AppSession, create_app
-from evalloop.cloud_store import SessionConflict, SessionStoreError, read_session, write_session
-from evalloop.cloud_worker import cloud_model_settings, gateway_client, run_phase
-from evalloop.llm import LLMClient, LLMError
-from evalloop.loop import Controller
-from evalloop.state import from_dict
+from evalfinity.app import AppSession, create_app
+from evalfinity.cloud_store import SessionConflict, SessionStoreError, read_session, write_session
+from evalfinity.cloud_worker import cloud_model_settings, gateway_client, run_phase
+from evalfinity.llm import LLMClient, LLMError
+from evalfinity.loop import Controller
+from evalfinity.state import from_dict
 
-COOKIE = "evalloop_class_session"
+COOKIE = "evalfinity_class_session"
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{32}")
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 LOGGER = logging.getLogger(__name__)
@@ -171,7 +171,7 @@ async def _cancel(workflow_id: str) -> None:
     try:
         await get_run(workflow_id).terminate()
     except Exception:  # noqa: BLE001 - the job fence has already been removed
-        LOGGER.warning("Unable to cancel an inactive EvalLoop workflow")
+        LOGGER.warning("Unable to cancel an inactive Evalfinity workflow")
 
 
 def create_cloud_app() -> FastAPI:
@@ -188,7 +188,7 @@ def create_cloud_app() -> FastAPI:
         if path == "/api/models" or (path != "/" and not path.startswith("/api/")):
             return await call_next(request)
 
-        secret = os.environ.get("EVALLOOP_SESSION_SECRET", "")
+        secret = os.environ.get("EVALFINITY_SESSION_SECRET", "")
         if not secret:
             return JSONResponse({"detail": "Saved sessions are unavailable"}, status_code=503)
         existing = _session_id(request.cookies.get(COOKIE, ""), secret)
@@ -207,7 +207,7 @@ def create_cloud_app() -> FastAPI:
                 record, etag = await read_session(session)
             controller = HostedController(record, catalog)
             old_job = controller.job
-            request.state.evalloop_session = AppSession(controller, controller.history)
+            request.state.evalfinity_session = AppSession(controller, controller.history)
             response = await call_next(request)
             if request.method not in READ_METHODS and response.status_code < 400:
                 await write_session(session, controller.record(), etag)
@@ -218,7 +218,7 @@ def create_cloud_app() -> FastAPI:
                     try:
                         workflow = await start(run_phase, session, job_id)
                     except Exception:  # noqa: BLE001 - release the reservation for a retry
-                        LOGGER.exception("Failed to start an EvalLoop workflow")
+                        LOGGER.exception("Failed to start an Evalfinity workflow")
                         await update_job(session, job_id, error="Could not start background work")
                         response = JSONResponse({"detail": "Could not start background work"}, 503)
                     else:
@@ -231,7 +231,7 @@ def create_cloud_app() -> FastAPI:
             else:
                 response = JSONResponse({"detail": "The session just changed", "retry": True}, 409)
         except SessionStoreError:
-            LOGGER.exception("EvalLoop session storage is unavailable")
+            LOGGER.exception("Evalfinity session storage is unavailable")
             response = JSONResponse({"detail": "Session storage is unavailable"}, 503)
         response.headers["Cache-Control"] = "private, no-store"
         if existing is None:

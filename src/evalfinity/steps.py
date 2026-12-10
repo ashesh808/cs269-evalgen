@@ -8,10 +8,10 @@ One judge request covers several samples, as the server's per-request overhead d
 import json
 import re
 
-from evalloop.config import LoopSettings
-from evalloop.llm import Chat, LLMError, Message
-from evalloop.prompts import render
-from evalloop.scenario import (
+from evalfinity.config import LoopSettings
+from evalfinity.llm import Chat, LLMError, Message
+from evalfinity.prompts import render
+from evalfinity.scenario import (
     MAX_TITLE_WORDS,
     MAX_VISIBLE_WORDS,
     USER_SOURCE,
@@ -19,7 +19,7 @@ from evalloop.scenario import (
     parse_group,
     reply_schema,
 )
-from evalloop.state import Criterion, DecisionContext, Kind, Sample, Scenario
+from evalfinity.state import Criterion, DecisionContext, Kind, Sample, Scenario
 
 SVG = re.compile(r"<svg\b.*?</svg>", re.S | re.I)
 

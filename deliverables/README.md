@@ -29,7 +29,7 @@ for each deliverable and upload the files from its folder.
 
 An AI assistant rated each exploratory run using a fixed rubric. Both pilots used
 `zai/glm-5.3-flash`, four samples per round, a four-round limit, and a two-quiet-round convergence
-setting. Proposal support was set to one unexplained rejection. [EvalLoop classroom app](https://cs269-evalloop.vercel.app/)
+setting. Proposal support was set to one unexplained rejection. [Evalfinity classroom app](https://cs269-evalloop.vercel.app/)
 
 - **Design Loop** used the prompt “Design a simple monochrome SVG icon for lunch delivery. Use a
   recognizable takeaway bag and make it readable at 32px.” The rubric favored a clear bag
